@@ -5,7 +5,7 @@
 //! A line is one `write` of the whole JSON object and its newline, in append mode, under that
 //! session's own lock (the map of sessions is held only to find it): no lock is shared across
 //! sessions, and a crash mid-write leaves at most a torn last line, which `read` skips and counts.
-//! Every row has the same fields: `{kind, at, session, run_id, hook, event, seq, dedup, verdict,
+//! Every row has the same fields: `{kind, at, session, run_id, hook, command_index, event, seq, dedup, verdict,
 //! reason, outcome, exit, timed_out, error, started, ms, stdout_tail, stderr_tail, test,
 //! simulated}`; a verdict row's run fields are null. `outcome` is what `hook-runs` filters on:
 //! `fire` / `skip` for a verdict, `ok` / `failed` / `timed_out` for a run.
@@ -88,7 +88,7 @@ pub fn run_row(r: &Run, reason: &str, max: usize) -> Value {
         "failed"
     };
     json!({
-        "kind": "run", "at": r.started, "session": r.session, "run_id": r.run_id, "hook": r.hook,
+        "kind": "run", "at": r.started, "session": r.session, "run_id": r.run_id, "hook": r.hook, "command_index": r.command_index,
         "event": r.event, "seq": r.event_seq, "dedup": r.dedup, "verdict": "fire",
         "reason": reason, "outcome": outcome, "exit": r.exit_code, "timed_out": r.timed_out,
         "error": r.error, "started": r.started, "ms": r.duration_ms,

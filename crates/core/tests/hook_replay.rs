@@ -550,7 +550,7 @@ mod engine {
         assert_eq!(run["stdout_tail"], "said-stopped\n");
         assert_eq!(run["simulated"], false);
         assert_eq!(run["reason"], "no match filter: fires on every record.stop");
-        assert!(run["run_id"].as_str().unwrap().ends_with("-stopped"));
+        assert!(run["run_id"].as_str().unwrap().ends_with("-stopped-c1"));
         let skip = rows.iter().find(|r| r["hook"] == "standup").unwrap();
         assert_eq!(
             skip["reason"],

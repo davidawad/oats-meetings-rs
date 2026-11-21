@@ -47,7 +47,8 @@ pub use events::names;
 
 /// A `[[hooks]]` table's fields in the order they are written to the user file.
 pub const FIELDS: &[&str] = &[
-    "name", "event", "command", "shell", "timeout", "blocking", "enabled", "cwd", "match",
+    "name", "event", "command", "commands", "shell", "timeout", "blocking", "enabled", "cwd",
+    "match",
 ];
 
 /// The `speaker` values a `match` may name (the phrase triggers read it, dot-4uzgol.111.6).
@@ -84,7 +85,11 @@ pub struct Hook {
     pub event: String,
     /// argv: the program then its arguments. With `shell`, the first item is a shell script and
     /// the rest its positional parameters ($1 ...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub command: Vec<String>,
+    /// Multiple independent argv lists. Exactly one of `command` and `commands` is required.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commands: Vec<Vec<String>>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub shell: bool,
     /// None: `app.hook_timeout`.
@@ -383,6 +388,14 @@ pub fn matches(hook: &Hook, envelope: &Value) -> Verdict {
 }
 
 impl Hook {
+    fn command_list(&self) -> Vec<Vec<String>> {
+        if self.commands.is_empty() {
+            vec![self.command.clone()]
+        } else {
+            self.commands.clone()
+        }
+    }
+
     /// `name`, or `hook-<n>` for the n-th (1-based) entry with none.
     pub fn label(&self, index: usize) -> String {
         if self.name.is_empty() {
@@ -425,7 +438,16 @@ fn check(hooks: &[Hook]) -> Result<()> {
                 names().join(", ")
             )));
         }
-        if h.command.first().is_none_or(|p| p.trim().is_empty()) {
+        if h.command.is_empty() == h.commands.is_empty() {
+            return Err(bad(format!(
+                "hook {label}: set exactly one of command or commands"
+            )));
+        }
+        if h.commands
+            .iter()
+            .any(|command| command.first().is_none_or(|p| p.trim().is_empty()))
+            || (!h.command.is_empty() && h.command.first().is_none_or(|p| p.trim().is_empty()))
+        {
             return Err(bad(format!(
                 "hook {label}: command must name a program (an argv array like [\"notify-send\", \"done\"])"
             )));
@@ -530,11 +552,12 @@ pub fn item_schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["event", "command"],
+        "required": ["event"],
         "properties": {
             "name": {"type": "string"},
             "event": {"type": "string", "enum": names()},
-            "command": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "command": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "use exactly one of command and commands"},
+            "commands": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 1}, "minItems": 1, "description": "independent argv lists; use exactly one of command and commands"},
             "shell": {"type": "boolean", "default": false},
             "timeout": {"type": "string", "format": "duration", "pattern": "^[0-9]+(ms|s|m|h|d)$"},
             "blocking": {"type": "boolean", "default": false, "description": format!("only on {}: the recorder waits for the hook up to its timeout, then acts whatever happened (fail open)", events::blocking_events().join(", "))},
@@ -549,6 +572,8 @@ pub fn item_schema() -> Value {
 #[derive(Debug, Clone, Serialize)]
 pub struct Run {
     pub seq: u64,
+    /// One-based position in the hook's `command` / `commands` list.
+    pub command_index: usize,
     /// The envelope's `run_id` (`OATS_RUN_ID`).
     pub run_id: String,
     pub hook: String,
@@ -830,6 +855,7 @@ pub struct Waited {
     pub timed_out: bool,
     pub error: Option<String>,
     pub run_id: Option<String>,
+    pub runs: Vec<Run>,
 }
 
 /// Fire a `*.before_*` event (`record.before_start`, `record.before_stop`) from the action about
@@ -880,17 +906,23 @@ pub fn fire_before(engine: &Arc<Engine>, event: &str, data: Value) -> Vec<Waited
                 timed_out: false,
                 error: None,
                 run_id: None,
+                runs: Vec::new(),
             };
             if !w.finished {
                 w.error = Some("still running when the wait ended".into());
             } else {
                 match t.join() {
-                    Ok(run) => {
-                        w.ok = run.ok;
-                        w.exit_code = run.exit_code;
-                        w.timed_out = run.timed_out;
-                        w.error = run.error;
-                        w.run_id = Some(run.run_id);
+                    Ok(runs) => {
+                        w.ok = runs.iter().all(|run| run.ok);
+                        w.exit_code = runs
+                            .iter()
+                            .find(|run| !run.ok)
+                            .or_else(|| runs.first())
+                            .and_then(|run| run.exit_code);
+                        w.timed_out = runs.iter().any(|run| run.timed_out);
+                        w.error = runs.iter().find_map(|run| run.error.clone());
+                        w.run_id = runs.first().map(|run| run.run_id.clone());
+                        w.runs = runs;
                     }
                     Err(_) => w.error = Some("the hook's thread panicked".into()),
                 }
@@ -930,7 +962,7 @@ fn judge_and_start(
     key: &str,
     hooks: Vec<(String, Hook)>,
     ctx: &Ctx,
-) -> Vec<(String, Hook, std::thread::JoinHandle<Run>)> {
+) -> Vec<(String, Hook, std::thread::JoinHandle<Vec<Run>>)> {
     let envelope = ctx.envelope("", "");
     let firing: Vec<(String, Hook, String)> = hooks
         .into_iter()
@@ -1160,33 +1192,53 @@ fn run_and_report(
     ctx: &Ctx,
     origin: Origin,
     reason: &str,
-) -> Run {
+) -> Vec<Run> {
     let cfg = engine.snapshot().config.clone();
-    let mut run = run(label, hook, ctx, &cfg);
-    run.test = origin == Origin::Test;
-    run.simulated = origin == Origin::Simulated;
-    run.seq = engine.hooks.seq.fetch_add(1, Ordering::SeqCst) + 1;
-    engine.hooks.keep(&run, cfg.app.hook_history as usize);
-    ledgered(
-        engine,
-        ctx,
-        &ledger::run_row(&run, reason, cfg.app.hook_ledger_tail as usize),
-    );
-    if !run.ok {
-        crate::elog!(
-            "oats-meetings-rs: hook {label} ({}) failed: {}",
-            run.event,
-            run.error.clone().unwrap_or_else(|| format!(
-                "exit code {}",
-                run.exit_code.map_or("none".into(), |c| c.to_string())
-            ))
-        );
-    }
-    engine.bus.publish(
-        "hook-finished",
-        serde_json::to_value(&run).unwrap_or(Value::Null),
-    );
-    run
+    let commands = hook.command_list();
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = commands
+            .into_iter()
+            .enumerate()
+            .map(|(i, command)| {
+                let (mut ctx, mut one) = (ctx.clone(), hook.clone());
+                let cfg = &cfg;
+                if !hook.commands.is_empty() {
+                    ctx.dedup = format!("{}:command:{}", ctx.dedup, i + 1);
+                }
+                one.command = command;
+                one.commands.clear();
+                scope.spawn(move || {
+                    let mut run = run(label, &one, &ctx, &cfg, i + 1);
+                    run.test = origin == Origin::Test;
+                    run.simulated = origin == Origin::Simulated;
+                    run.seq = engine.hooks.seq.fetch_add(1, Ordering::SeqCst) + 1;
+                    engine.hooks.keep(&run, cfg.app.hook_history as usize);
+                    ledgered(
+                        &engine,
+                        &ctx,
+                        &ledger::run_row(&run, reason, cfg.app.hook_ledger_tail as usize),
+                    );
+                    if !run.ok {
+                        crate::elog!(
+                            "oats-meetings-rs: hook {label} command {} ({}) failed: {}",
+                            run.command_index,
+                            run.event,
+                            run.error.clone().unwrap_or_else(|| format!(
+                                "exit code {}",
+                                run.exit_code.map_or("none".into(), |c| c.to_string())
+                            ))
+                        );
+                    }
+                    engine.bus.publish(
+                        "hook-finished",
+                        serde_json::to_value(&run).unwrap_or(Value::Null),
+                    );
+                    run
+                })
+            })
+            .collect();
+        threads.into_iter().filter_map(|t| t.join().ok()).collect()
+    })
 }
 
 fn command_of(hook: &Hook) -> Command {
@@ -1282,16 +1334,17 @@ impl Drop for EventFile {
 
 /// Run one hook to completion (or its timeout) with `ctx`. Never panics, never returns an error:
 /// whatever went wrong is in the `Run`.
-pub fn run(label: &str, hook: &Hook, ctx: &Ctx, cfg: &Config) -> Run {
+pub fn run(label: &str, hook: &Hook, ctx: &Ctx, cfg: &Config, command_index: usize) -> Run {
     let started = chrono::Utc::now();
     let t0 = Instant::now();
     let run_id = format!(
-        "{}-{}-{label}",
+        "{}-{}-{label}-c{command_index}",
         started.format("%Y%m%dT%H%M%S%3fZ"),
         ctx.seq
     );
     let mut out = Run {
         seq: 0,
+        command_index,
         run_id: run_id.clone(),
         hook: label.to_string(),
         event: ctx.event.clone(),
@@ -1466,6 +1519,24 @@ fn command_arg(v: &Value, shell: bool) -> Result<Vec<String>> {
     }
 }
 
+fn commands_arg(v: &Value, shell: bool) -> Result<Vec<Vec<String>>> {
+    let items = v
+        .as_array()
+        .ok_or_else(|| bad("commands must be a list of argv arrays"))?;
+    if items.is_empty() {
+        return Err(bad("commands must contain at least one argv array"));
+    }
+    items
+        .iter()
+        .map(|item| {
+            if !item.is_array() {
+                return Err(bad("each commands item must be an argv array"));
+            }
+            command_arg(item, shell)
+        })
+        .collect()
+}
+
 fn timeout_arg(t: &str) -> Result<Option<Dur>> {
     if t.trim().is_empty() {
         return Ok(None);
@@ -1497,6 +1568,7 @@ fn view(engine: &Engine, i: usize, h: &Hook) -> Value {
         "name": label,
         "event": h.event,
         "command": h.command,
+        "commands": h.commands,
         "shell": h.shell,
         "timeout": keys::format_duration_ms(h.timeout_of(cfg).0),
         "blocking": h.blocking,
@@ -1667,8 +1739,12 @@ fn simulate(
         let mut f = serde_json::to_value(st).map_err(internal)?;
         if run {
             if let Some((label, h)) = hooks.iter().find(|(l, _)| *l == st.hook) {
-                let r = run_and_report(engine, label, h, &ctx, Origin::Simulated, &st.reason);
-                f["run"] = serde_json::to_value(r).map_err(internal)?;
+                let runs = run_and_report(engine, label, h, &ctx, Origin::Simulated, &st.reason);
+                f["run"] = if runs.len() == 1 {
+                    serde_json::to_value(&runs[0]).map_err(internal)?
+                } else {
+                    serde_json::to_value(runs).map_err(internal)?
+                };
             }
         }
         fires.push(f);
@@ -1883,7 +1959,7 @@ pub fn dispatch(engine: &Engine, a: &Action) -> Result<Value> {
                 session.as_deref().unwrap_or_default(),
                 ctx.seq
             );
-            let run = run_and_report(
+            let runs = run_and_report(
                 engine,
                 &h.label(i),
                 h,
@@ -1891,12 +1967,18 @@ pub fn dispatch(engine: &Engine, a: &Action) -> Result<Value> {
                 Origin::Test,
                 "hook-test: run by hand, outside dedup",
             );
-            serde_json::to_value(run).map_err(|e| ConfigError::new("internal", e.to_string()))
+            let result = if runs.len() == 1 {
+                serde_json::to_value(&runs[0])
+            } else {
+                serde_json::to_value(runs)
+            };
+            result.map_err(|e| ConfigError::new("internal", e.to_string()))
         }
         Action::HookAdd {
             name,
             event,
             command,
+            commands,
             shell,
             timeout,
             blocking,
@@ -1906,10 +1988,19 @@ pub fn dispatch(engine: &Engine, a: &Action) -> Result<Value> {
         } => {
             let mut hooks = hooks_of(engine);
             let shell = shell.unwrap_or(false);
+            let command = command
+                .as_ref()
+                .map(|c| command_arg(c, shell))
+                .transpose()?;
+            let commands = commands
+                .as_ref()
+                .map(|c| commands_arg(c, shell))
+                .transpose()?;
             let h = Hook {
                 name: name.clone(),
                 event: event.clone(),
-                command: command_arg(command, shell)?,
+                command: command.unwrap_or_default(),
+                commands: commands.unwrap_or_default(),
                 shell,
                 timeout: timeout_arg(timeout.as_deref().unwrap_or_default())?,
                 blocking: blocking.unwrap_or(false),
@@ -1929,6 +2020,7 @@ pub fn dispatch(engine: &Engine, a: &Action) -> Result<Value> {
             name,
             event,
             command,
+            commands,
             shell,
             timeout,
             blocking,
@@ -1936,6 +2028,9 @@ pub fn dispatch(engine: &Engine, a: &Action) -> Result<Value> {
             cwd,
             r#match,
         } => {
+            if command.is_some() && commands.is_some() {
+                return Err(bad("hook-edit accepts at most one of command and commands"));
+            }
             let mut hooks = hooks_of(engine);
             let i = find(&hooks, hook)?;
             let h = &mut hooks[i];
@@ -1950,6 +2045,11 @@ pub fn dispatch(engine: &Engine, a: &Action) -> Result<Value> {
             }
             if let Some(c) = command {
                 h.command = command_arg(c, h.shell)?;
+                h.commands.clear();
+            }
+            if let Some(c) = commands {
+                h.commands = commands_arg(c, h.shell)?;
+                h.command.clear();
             }
             if let Some(t) = timeout {
                 h.timeout = timeout_arg(t)?;

@@ -257,17 +257,27 @@ pub fn open(st: &mut State, name: Option<&str>) {
                 .into_iter()
                 .find(|h| h["name"] == n)
                 .unwrap_or_default();
-            let words: Vec<String> = h["command"]
+            let commands = h["commands"]
                 .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|x| x.as_str().map(str::to_string))
+                .cloned()
+                .unwrap_or_else(|| vec![h["command"].clone()]);
+            let lines: Vec<String> = commands
+                .iter()
+                .map(|command| {
+                    command
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|x| x.as_str().map(str::to_string))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
                 .collect();
             let mut d = Draft {
                 editing: Some(n.to_string()),
                 name: n.to_string(),
                 event: h["event"].as_str().unwrap_or(&first).to_string(),
-                command: words.join(" "),
+                command: lines.join(" ;; "),
                 shell: h["shell"] == true,
                 timeout: h["timeout"].as_str().unwrap_or_default().to_string(),
                 blocking: h["blocking"] == true,
@@ -289,25 +299,45 @@ pub fn save(st: &mut State, engine: &oats_core::control::engine::Engine) {
     let Some(d) = st.hooks_ui.draft.clone() else {
         return;
     };
-    let command = if d.shell {
-        json!([d.command])
+    let lines: Vec<&str> = d
+        .command
+        .split(" ;; ")
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    let commands: Vec<Value> = lines
+        .iter()
+        .map(|line| {
+            if d.shell {
+                json!([*line])
+            } else {
+                json!(line.split_whitespace().collect::<Vec<_>>())
+            }
+        })
+        .collect();
+    let command_fields = if commands.len() > 1 {
+        json!({"commands": commands})
     } else {
-        json!(d.command.split_whitespace().collect::<Vec<_>>())
+        json!({"command": commands.first().cloned().unwrap_or_else(|| json!([]))})
     };
-    let (id, params) = match &d.editing {
+    let (id, mut params) = match &d.editing {
         None => (
             "hook-add",
-            json!({"name": d.name, "event": d.event, "command": command, "shell": d.shell,
+            json!({"name": d.name, "event": d.event, "shell": d.shell,
                    "timeout": d.timeout, "blocking": d.blocking_value(), "cwd": d.cwd,
                    "match": d.match_value()}),
         ),
         Some(old) => (
             "hook-edit",
-            json!({"hook": old, "name": d.name, "event": d.event, "command": command,
+            json!({"hook": old, "name": d.name, "event": d.event,
                    "shell": d.shell, "timeout": d.timeout, "blocking": d.blocking_value(),
                    "cwd": d.cwd, "match": d.match_value()}),
         ),
     };
+    params
+        .as_object_mut()
+        .unwrap()
+        .extend(command_fields.as_object().unwrap().clone());
     match model::dispatch(engine, id, params) {
         Ok(_) => {
             st.hooks_ui.draft = None;
@@ -355,6 +385,13 @@ pub fn remove(st: &mut State, engine: &oats_core::control::engine::Engine, name:
 
 /// A run as one line: how it ended and how long it took.
 pub fn run_line(r: &Value) -> String {
+    if let Some(runs) = r.as_array() {
+        return runs
+            .iter()
+            .map(|run| format!("command {}: {}", run["command_index"], run_line(run)))
+            .collect::<Vec<_>>()
+            .join("; ");
+    }
     let how = if r["ok"] == true {
         "ok".to_string()
     } else if let Some(e) = r["error"].as_str() {
@@ -601,15 +638,15 @@ fn form(w: &MainWindow, d: &Draft, cx: &mut Context<MainWindow>) -> AnyElement {
                 .into_any_element(),
         ))
         .child(labelled(
-            "Command",
+            "Commands (separate with ;;)",
             text_box(
                 w,
                 COMMAND,
                 &d.command,
                 if d.shell {
-                    "shell script, e.g. echo \"$OATS_SESSION_ID\" >> ~/stops.txt"
+                    "shell scripts, e.g. echo \"$OATS_SESSION_ID\" >> ~/stops.txt ;; ./another-script"
                 } else {
-                    "program and arguments, e.g. notify-send Saved"
+                    "argv entries, e.g. notify-send Saved ;; ./another-script"
                 },
                 480.,
                 cx,
@@ -793,11 +830,22 @@ fn hook_row(w: &MainWindow, h: &Value, last: bool, cx: &mut Context<MainWindow>)
         remove(&mut this.state, &this.engine, &n);
         cx.notify();
     }));
-    let command: Vec<String> = h["command"]
+    let commands = h["commands"]
         .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|x| x.as_str().map(str::to_string))
+        .cloned()
+        .unwrap_or_else(|| vec![h["command"].clone()]);
+    let command_lines: Vec<String> = commands
+        .iter()
+        .enumerate()
+        .map(|(i, command)| {
+            let words: Vec<String> = command
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect();
+            format!("{}: {}", i + 1, words.join(" "))
+        })
         .collect();
     let mut col = div()
         .id(SharedString::from(format!("hook-{name}")))
@@ -839,7 +887,7 @@ fn hook_row(w: &MainWindow, h: &Value, last: bool, cx: &mut Context<MainWindow>)
                 .child(toggle),
         )
         .child(
-            kit::mono(command.join(" "))
+            kit::mono(command_lines.join("  •  "))
                 .text_size(px(12.))
                 .text_color(rgb(t.dim))
                 .overflow_hidden()

@@ -284,9 +284,10 @@ fn blocking_is_refused_on_any_event_but_a_before_one() {
     let r = rig("");
     for event in hooks::names() {
         let add = r.engine.dispatch(&Action::HookAdd {
+            commands: None,
             name: format!("b-{event}"),
             event: event.to_string(),
-            command: json!(["true"]),
+            command: Some(json!(["true"])),
             shell: None,
             timeout: None,
             blocking: Some(true),

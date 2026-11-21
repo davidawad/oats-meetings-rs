@@ -6,8 +6,23 @@ lands there; the quality gate runs once, on the branch, before it merges to
 
 ## What exists
 
-`[[hooks]]` tables (`crates/core/src/hooks.rs`): `event`, `command` (argv, or a
-script with `shell = true`), `timeout`, `enabled`, `cwd`. Events:
+`[[hooks]]` tables (`crates/core/src/hooks.rs`): `event`, exactly one of
+`command` (one argv) or `commands` (several argv lists), `timeout`, `enabled`,
+`cwd`. Each command starts concurrently and gets its own run ID, timeout,
+dedup key, ledger row and one-based `command_index`; blocking hooks wait for every command
+and still fail open. For example:
+
+```toml
+[[hooks]]
+name = "phrase-actions"
+event = "transcript.phrase"
+commands = [["notify-send", "Phrase heard"], ["./record-phrase", "pricing"]]
+
+[hooks.match]
+phrases = ["pricing"]
+```
+
+Events:
 `record.start`, `record.pause`, `record.stop`, `record.auto_start`,
 `record.auto_stop`, `transcript.final`, `calendar.matched`, `session.saved`,
 `notes.generated`, mapped from bus topics by `events_for`. A run gets
@@ -28,8 +43,8 @@ layer through the control API and never has to reconstruct one from logs.
 | L0 raw | Every bus message a session saw, with `seq` and `at` | `<session>/events.jsonl`, append-only | `session-events` |
 | L1 contract | Named hook events, each a versioned JSON Schema over one envelope | one table in `hooks/events.rs`, generated to `config/hook-events.json` | `hook-events` |
 | L2 trigger | `event` + `match` filter, `matches(hook, envelope) -> Verdict { fire, reason }` | `hooks.rs`, pure | `hook-explain` |
-| L3 action | `command` run with env + envelope (stdin and `OATS_EVENT_FILE`) | `hooks.rs` `run` | `hook-test` |
-| L4 ledger | One row per decision and per run: `run_id`, hook, event, `seq`, verdict, exit, timing, output tail | `<session>/hook-runs.jsonl` (`hooks/ledger.rs`) + the in-memory history | `hook-runs`, `hook-list` |
+| L3 action | Each `command` or `commands` argv run with env + envelope (stdin and `OATS_EVENT_FILE`) | `hooks.rs` `run` | `hook-test` |
+| L4 ledger | One row per decision and per command run: `run_id`, hook, `command_index`, event, `seq`, verdict, exit, timing, output tail | `<session>/hook-runs.jsonl` (`hooks/ledger.rs`) + the in-memory history | `hook-runs`, `hook-list` |
 | L5 replay | L0 fed back through L2 (and optionally L3) | `hooks/replay.rs`, pure | `hook-simulate` (`run = false`, the default, runs nothing) |
 
 Rules that hold across layers:

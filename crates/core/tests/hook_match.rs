@@ -439,15 +439,16 @@ mod engine {
     /// A hook on `event` that leaves `<out>/<hook>.<session>` behind when it runs.
     fn add(r: &Rig, name: &str, event: &str, m: Option<Value>) -> oats_core::config::Result<Value> {
         r.engine.dispatch(&Action::HookAdd {
+            commands: None,
             name: name.into(),
             event: event.into(),
-            command: json!([
+            command: Some(json!([
                 "sh",
                 "-c",
                 r#"touch "$1/$OATS_HOOK.$OATS_SESSION_ID""#,
                 "hook",
                 r.out.to_str().unwrap()
-            ]),
+            ])),
             shell: None,
             timeout: None,
             blocking: None,
@@ -459,6 +460,7 @@ mod engine {
 
     fn edit_match(r: &Rig, hook: &str, m: Value) -> oats_core::config::Result<Value> {
         r.engine.dispatch(&Action::HookEdit {
+            commands: None,
             hook: hook.into(),
             name: None,
             event: None,

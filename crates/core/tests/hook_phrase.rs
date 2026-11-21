@@ -521,15 +521,16 @@ mod engine {
 
     fn add(r: &Rig, name: &str, m: Value) -> oats_core::config::Result<Value> {
         r.engine.dispatch(&Action::HookAdd {
+            commands: None,
             name: name.into(),
             event: "transcript.phrase".into(),
-            command: json!([
+            command: Some(json!([
                 "sh",
                 "-c",
                 r#"cat > "$1/$OATS_HOOK.$OATS_RUN_ID.json""#,
                 "hook",
                 r.out.to_str().unwrap()
-            ]),
+            ])),
             shell: None,
             timeout: None,
             blocking: None,
@@ -612,6 +613,105 @@ mod engine {
             json!({"id": "remote_1@10000", "text": "So, pricing?", "speaker": "remote_1",
                    "start_ms": 10_000, "end_ms": 12_000})
         );
+    }
+
+    #[test]
+    fn two_commands_run_once_across_live_final_and_replay() {
+        let r = rig("");
+        let output = r.out.join("commands.txt");
+        r.engine
+            .dispatch(&Action::HookAdd {
+                commands: Some(json!([
+                    ["sh", "-c", format!("printf 'one\\n' >> {:?}", output)],
+                    ["sh", "-c", format!("printf 'two\\n' >> {:?}", output)],
+                ])),
+                name: "multi".into(),
+                event: "transcript.phrase".into(),
+                command: None,
+                shell: None,
+                timeout: None,
+                blocking: None,
+                enabled: None,
+                cwd: None,
+                r#match: Some(json!({"phrases": ["pricing"], "cooldown": "0s"})),
+            })
+            .unwrap();
+
+        let live = segment("live", "remote_1", "pricing", 10.0);
+        let final_pass = segment("final", "remote_1", "pricing", 10.0);
+        r.engine.bus.publish("segment", live.clone());
+        r.engine.bus.publish("segment", final_pass.clone());
+        let runs = || {
+            r.engine.dispatch(&Action::HookList {}).unwrap()["runs"]
+                .as_array()
+                .unwrap()
+                .len()
+        };
+        wait_until("both live commands", || runs() == 2);
+        let live_runs = r.engine.dispatch(&Action::HookList {}).unwrap()["runs"].clone();
+        let mut indexes: Vec<u64> = live_runs
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|run| run["command_index"].as_u64().unwrap())
+            .collect();
+        indexes.sort_unstable();
+        assert_eq!(indexes, [1, 2]);
+        let mut dedups: Vec<String> = live_runs
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|run| run["dedup"].as_str().unwrap().to_string())
+            .collect();
+        dedups.sort();
+        assert_eq!(
+            dedups,
+            [
+                "s1:transcript.phrase:remote_1@10000:pricing:command:1",
+                "s1:transcript.phrase:remote_1@10000:pricing:command:2",
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&output).unwrap().lines().count(), 2);
+
+        let events = r.out.join("phrase.events.jsonl");
+        let records = [live, final_pass].into_iter().enumerate().map(|(i, data)| {
+            json!({"seq": i + 1, "at": "2026-11-20T12:00:00Z", "topic": "segment", "data": data}).to_string()
+        }).collect::<Vec<_>>().join("\n") + "\n";
+        std::fs::write(&events, records).unwrap();
+        let replay = r
+            .engine
+            .dispatch(&Action::HookSimulate {
+                session: None,
+                file: Some(events.to_string_lossy().into_owned()),
+                run: Some(true),
+                hook: None,
+                enable: None,
+            })
+            .unwrap();
+        assert_eq!(replay["fires"].as_array().unwrap().len(), 1);
+        let replay_runs = replay["fires"][0]["run"].as_array().unwrap();
+        assert_eq!(replay_runs.len(), 2);
+        assert!(replay_runs.iter().all(|run| run["simulated"] == true));
+        let mut replay_indexes: Vec<u64> = replay_runs
+            .iter()
+            .map(|run| run["command_index"].as_u64().unwrap())
+            .collect();
+        replay_indexes.sort_unstable();
+        assert_eq!(replay_indexes, [1, 2]);
+        assert_eq!(std::fs::read_to_string(&output).unwrap().lines().count(), 4);
+
+        let tested = r
+            .engine
+            .dispatch(&Action::HookTest {
+                hook: "multi".into(),
+                session: None,
+                event: None,
+            })
+            .unwrap();
+        let test_runs = tested.as_array().unwrap();
+        assert_eq!(test_runs.len(), 2);
+        assert!(test_runs.iter().all(|run| run["test"] == true));
+        assert_eq!(std::fs::read_to_string(&output).unwrap().lines().count(), 6);
     }
 
     /// hook-explain judges a given utterance and consumes nothing; with no utterance it says so.

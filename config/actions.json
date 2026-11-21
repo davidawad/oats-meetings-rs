@@ -1222,14 +1222,14 @@
       "status": "implemented"
     },
     {
-      "doc": "The [[hooks]] entries (name, event, command, timeout, enabled, the last run) and the recent hook runs with exit code, timing and output, newest first; warnings as config-check gives them.",
+      "doc": "The [[hooks]] entries (name, event, command or commands, timeout, enabled, last command run) and recent hook runs with command_index, exit code, timing and output, newest first; warnings as config-check gives them.",
       "effect": "read",
       "name": "hook-list",
       "params": [],
       "status": "implemented"
     },
     {
-      "doc": "Run one hook now (by name or 1-based position, enabled or not) as if its event (or event) happened for session (default: the newest), wait for it and return the run: exit code, timed_out, stdout and stderr.",
+      "doc": "Run every command on one hook now (by name or 1-based position), wait for all and return each run with its command_index.",
       "effect": "control",
       "name": "hook-test",
       "params": [
@@ -1252,7 +1252,7 @@
       "status": "implemented"
     },
     {
-      "doc": "Add a [[hooks]] entry: name, event (record.before_start, record.start, record.pause, calendar.ending, calendar.ended, record.before_stop, record.stop, record.auto_start, record.auto_stop, transcript.phrase, transcript.final, calendar.matched, session.saved, notes.generated; hook-events shows each one's envelope), command (argv array, or a string split on spaces; with shell=true the script), timeout (e.g. \"30s\"; default app.hook_timeout), blocking (only on record.before_start / record.before_stop: the recorder waits for the hook up to its timeout, then acts whatever happened), enabled, cwd, match (the [hooks.match] table as an object: title, attendees, source, calendar; a pattern is a glob or re:<regex>; for transcript.phrase phrases (required: literal phrases or re:<regex>), speaker (you, remote, any) and cooldown (e.g. \"2m\"; default app.hook_cooldown); for calendar.ending before_end (e.g. \"5m\"; default app.hook_before_end)).",
+      "doc": "Add a [[hooks]] entry for event (record.before_start, record.start, record.pause, calendar.ending, calendar.ended, record.before_stop, record.stop, record.auto_start, record.auto_stop, transcript.phrase, transcript.final, calendar.matched, session.saved, notes.generated) with exactly one of command (one argv array) or commands (a list of argv arrays), plus name, shell, timeout, blocking, enabled, cwd and match.",
       "effect": "write",
       "name": "hook-add",
       "params": [
@@ -1268,8 +1268,13 @@
         },
         {
           "name": "command",
-          "required": true,
-          "type": "Value"
+          "required": false,
+          "type": "Option<Value>"
+        },
+        {
+          "name": "commands",
+          "required": false,
+          "type": "Option<Value>"
         },
         {
           "name": "shell",
@@ -1305,7 +1310,7 @@
       "status": "implemented"
     },
     {
-      "doc": "Change fields of a hook (by name or 1-based position): name, event (record.before_start, record.start, record.pause, calendar.ending, calendar.ended, record.before_stop, record.stop, record.auto_start, record.auto_stop, transcript.phrase, transcript.final, calendar.matched, session.saved, notes.generated), command, shell, timeout (\"\" goes back to app.hook_timeout), blocking (only on a record.before_* event), enabled, cwd, match (an object that replaces the whole [hooks.match] table; {} clears it).",
+      "doc": "Change fields of a hook (by name or 1-based position): name, event (record.before_start, record.start, record.pause, calendar.ending, calendar.ended, record.before_stop, record.stop, record.auto_start, record.auto_stop, transcript.phrase, transcript.final, calendar.matched, session.saved, notes.generated), command or commands (exactly one in the resulting config), shell, timeout, blocking, enabled, cwd and match.",
       "effect": "write",
       "name": "hook-edit",
       "params": [
@@ -1326,6 +1331,11 @@
         },
         {
           "name": "command",
+          "required": false,
+          "type": "Option<Value>"
+        },
+        {
+          "name": "commands",
           "required": false,
           "type": "Option<Value>"
         },
@@ -1386,7 +1396,7 @@
       "status": "implemented"
     },
     {
-      "doc": "Replay a session's raw event log (its events.jsonl; session default: the newest) or a given events.jsonl file through the hook triggers, as the engine judged it live: every [[hooks]] entry on each event (disabled ones too: hook names just one; enable=true judges every one as if it were on), with transcript.phrase cooldowns and calendar.ending leads, then dedup (the replay's own, starting empty). Returns decisions (every verdict in order: seq, topic, event, hook, fire, reason, dedup) and fires (the ones that fire, each with the oats.hook-event/1 envelope it gets). run=false (default) runs nothing and writes nothing; run=true runs each fire's command in order and waits for it, as hook-test does, and writes the verdicts and runs to the session's hook-runs.jsonl tagged simulated.",
+      "doc": "Replay a session's raw event log (its events.jsonl; session default: the newest) or a given events.jsonl file through the hook triggers, as the engine judged it live: every [[hooks]] entry on each event (disabled ones too: hook names just one; enable=true judges every one as if it were on), with transcript.phrase cooldowns and calendar.ending leads, then dedup (the replay's own, starting empty). Returns decisions (every verdict in order: seq, topic, event, hook, fire, reason, dedup) and fires (the ones that fire, each with the oats.hook-event/1 envelope it gets). run=false (default) runs nothing and writes nothing; run=true starts every command of each firing hook together, waits for them and writes each command_index run to hook-runs.jsonl tagged simulated.",
       "effect": "control",
       "name": "hook-simulate",
       "params": [
@@ -1419,7 +1429,7 @@
       "status": "implemented"
     },
     {
-      "doc": "The hook ledger: each session's hook-runs.jsonl, one row per decision (kind verdict: fire or skip, with the reason) and per run (kind run: run_id, exit, timed_out, error, started, ms, stdout_tail, stderr_tail; test for hook-test, simulated for hook-simulate run=true), {kind, at, session, run_id, hook, event, seq, dedup, verdict, reason, outcome, ...}, oldest first. session: just that one (default: every session); hook, event: just those; outcome: fire, skip, ok, failed or timed_out; limit: only the newest that many rows. skipped counts lines that are not whole JSON.",
+      "doc": "The hook ledger: each session's hook-runs.jsonl, one row per decision (kind verdict: fire or skip, with the reason) and per command run (kind run: run_id, command_index, exit, timed_out, error, started, ms, stdout_tail, stderr_tail; test for hook-test, simulated for hook-simulate run=true), {kind, at, session, run_id, hook, command_index, event, seq, dedup, verdict, reason, outcome, ...}, oldest first. session: just that one (default: every session); hook, event: just those; outcome: fire, skip, ok, failed or timed_out; limit: only the newest that many rows. skipped counts lines that are not whole JSON.",
       "effect": "read",
       "name": "hook-runs",
       "params": [

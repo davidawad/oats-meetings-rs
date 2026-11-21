@@ -15,6 +15,21 @@ use oats_core::hooks;
 use oats_core::stt::{Asr, Segment};
 use serde_json::{json, Value};
 
+#[test]
+fn hook_config_accepts_one_or_many_commands_and_rejects_ambiguous_forms() {
+    let one = hooks::parse(&json!([{"event": "record.stop", "command": ["true"]}])).unwrap();
+    assert_eq!(one[0].command, ["true"]);
+    let many = hooks::parse(&json!([{"event": "record.stop", "commands": [["true"], ["false"]]}]))
+        .unwrap();
+    assert_eq!(many[0].commands, [vec!["true"], vec!["false"]]);
+    for hook in [
+        json!({"event": "record.stop", "command": ["true"], "commands": [["false"]]}),
+        json!({"event": "record.stop"}),
+    ] {
+        assert!(hooks::parse(&json!([hook])).is_err());
+    }
+}
+
 /// Says "tone" for any chunk with sound in it.
 struct ToneAsr;
 
@@ -377,9 +392,10 @@ fn notes_generated_fires_after_notes_are_written() {
     let out = r.out.clone();
     r.engine
         .dispatch(&Action::HookAdd {
+            commands: None,
             name: "notes".into(),
             event: "notes.generated".into(),
-            command: json!([SPY, out.to_str().unwrap()]),
+            command: Some(json!([SPY, out.to_str().unwrap()])),
             shell: Some(true),
             timeout: None,
             blocking: None,
@@ -429,9 +445,10 @@ fn a_hook_past_its_timeout_is_killed_with_its_children() {
     let script = format!("sleep 30; touch {:?}", late.to_str().unwrap());
     r.engine
         .dispatch(&Action::HookAdd {
+            commands: None,
             name: "slow".into(),
             event: "record.stop".into(),
-            command: json!(script),
+            command: Some(json!(script)),
             shell: Some(true),
             timeout: Some("300ms".into()),
             blocking: None,
@@ -466,6 +483,7 @@ fn a_hook_past_its_timeout_is_killed_with_its_children() {
     let e = r
         .engine
         .dispatch(&Action::HookEdit {
+            commands: None,
             hook: "slow".into(),
             name: None,
             event: None,
@@ -541,9 +559,10 @@ fn hook_actions_edit_the_hooks_tables_in_the_user_file() {
     let r = rig("");
     let add = |name: &str, event: &str| {
         r.engine.dispatch(&Action::HookAdd {
+            commands: None,
             name: name.into(),
             event: event.into(),
-            command: json!(["notify-send", "done"]),
+            command: Some(json!(["notify-send", "done"])),
             shell: None,
             timeout: Some("10s".into()),
             blocking: None,
@@ -583,6 +602,7 @@ fn hook_actions_edit_the_hooks_tables_in_the_user_file() {
     assert_eq!(off["enabled"], false);
     r.engine
         .dispatch(&Action::HookEdit {
+            commands: None,
             hook: "2".into(),
             name: Some("renamed".into()),
             event: Some("record.start".into()),
@@ -601,6 +621,34 @@ fn hook_actions_edit_the_hooks_tables_in_the_user_file() {
     assert_eq!(hooks[1].name, "renamed");
     assert_eq!(hooks[1].command, vec!["echo", "hi"]);
     assert_eq!(hooks[1].timeout, None);
+    let edited = r
+        .engine
+        .dispatch(&Action::HookEdit {
+            commands: Some(json!([["echo", "first"], ["echo", "second"]])),
+            hook: "renamed".into(),
+            name: None,
+            event: None,
+            command: None,
+            shell: None,
+            timeout: None,
+            blocking: None,
+            enabled: None,
+            cwd: None,
+            r#match: None,
+        })
+        .unwrap();
+    assert_eq!(
+        edited["commands"],
+        json!([["echo", "first"], ["echo", "second"]])
+    );
+    assert!(edited["command"].as_array().unwrap().is_empty());
+    assert_eq!(
+        r.engine.snapshot().config.hooks[1].commands,
+        [
+            vec!["echo".to_string(), "first".to_string()],
+            vec!["echo".to_string(), "second".to_string()],
+        ]
+    );
     // A disabled hook does not fire, but hook-test still runs it.
     r.engine
         .dispatch(&Action::HookRemove {
@@ -832,13 +880,14 @@ fn a_hook_fires_at_most_once_per_dedup_key() {
     let r = rig("");
     let out = r.out.clone();
     let log = |name: &str, event: &str| Action::HookAdd {
+        commands: None,
         name: name.into(),
         event: event.into(),
-        command: json!([
+        command: Some(json!([
             // One file per run (runs of one hook overlap): <hook>.<run id>.json.
             r#"cat > "$1/$OATS_HOOK.$OATS_RUN_ID.tmp"; mv "$1/$OATS_HOOK.$OATS_RUN_ID.tmp" "$1/$OATS_HOOK.$OATS_RUN_ID.json""#,
             out.to_str().unwrap()
-        ]),
+        ])),
         shell: Some(true),
         timeout: None,
         blocking: None,
