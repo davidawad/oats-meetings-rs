@@ -312,7 +312,7 @@ pub const TABLE: &[Spec] = &[
     },
     Spec {
         name: "transcript.phrase",
-        description: "A final utterance (live or final pass, never a partial) that survived echo removal said one of the hook's match.phrases (a literal on normalized text, word-bounded, or re:<regex>); match.speaker (you, remote, any) and match.cooldown (default app.hook_cooldown, per hook per session, in recording time) apply. data.live is false during the final pass (always, with audio.transcribe = deferred).",
+        description: "A final utterance from recording (live or final pass) or opt-in idle listening, never a partial, said one of the hook's match.phrases (a literal on normalized text, word-bounded, or re:<regex>); match.speaker (you, remote, any) and match.cooldown apply. Idle events have no session and are never written to disk.",
         topics: &["segment"],
         when: |_, d| super::phrase::FINAL_KINDS.contains(&d["kind"].as_str().unwrap_or_default()),
         dedup: "<session>:transcript.phrase:<data.utterance.id>:<data.phrase> (the final pass re-seeing a live utterance's phrase takes its id)",

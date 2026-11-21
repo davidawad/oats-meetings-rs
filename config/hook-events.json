@@ -843,6 +843,7 @@
           "kind": {
             "enum": [
               "live",
+              "listen",
               "final"
             ]
           },
@@ -895,7 +896,7 @@
         "type": "object"
       },
       "dedup": "<session>:transcript.phrase:<data.utterance.id>:<data.phrase> (the final pass re-seeing a live utterance's phrase takes its id)",
-      "description": "A final utterance (live or final pass, never a partial) that survived echo removal said one of the hook's match.phrases (a literal on normalized text, word-bounded, or re:<regex>); match.speaker (you, remote, any) and match.cooldown (default app.hook_cooldown, per hook per session, in recording time) apply. data.live is false during the final pass (always, with audio.transcribe = deferred).",
+      "description": "A final utterance from recording (live or final pass) or opt-in idle listening, never a partial, said one of the hook's match.phrases (a literal on normalized text, word-bounded, or re:<regex>); match.speaker (you, remote, any) and match.cooldown apply. Idle events have no session and are never written to disk.",
       "example": {
         "at": "2026-11-13T15:15:04.120Z",
         "calendar": {

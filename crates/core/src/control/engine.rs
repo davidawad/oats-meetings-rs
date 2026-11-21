@@ -147,6 +147,8 @@ pub struct Engine {
     last_stop: Mutex<Option<std::time::Instant>>,
     /// The auto-start watcher thread is running (`watch_auto_start`).
     auto_start: AtomicBool,
+    /// Idle phrase listener; owns only an in-memory audio queue and recognizer.
+    listen: Mutex<Option<crate::stt::capture::ListenTranscriber>>,
 }
 
 struct FinalPassGuard<'a> {
@@ -323,6 +325,7 @@ impl Engine {
             hooks: crate::hooks::Runner::default(),
             last_stop: Mutex::new(None),
             auto_start: AtomicBool::new(false),
+            listen: Mutex::new(None),
         });
         // Hooks follow the published events; the tap only starts threads, so it never blocks.
         let me = Arc::downgrade(&engine);
@@ -1207,6 +1210,7 @@ impl Engine {
             _ => Vec::new(),
         };
         let stopped = self.recorder.stop(cut_ms);
+        self.sync_monitor();
         *self.last_stop.lock().expect("last stop") = Some(std::time::Instant::now());
         let mut v = match stopped {
             Ok(v) => v,
@@ -1559,7 +1563,11 @@ impl Engine {
         } else {
             Vec::new()
         };
-        let mut v = self.recorder.start(
+        // End the listen run before the recorder takes the capture devices. Its incomplete
+        // window is discarded; the recorder begins a clean stream so a crossing utterance is
+        // emitted by only one recognizer.
+        self.listen.lock().expect("listen transcriber").take();
+        let started = self.recorder.start(
             &self.audio_settings()?,
             &store,
             session,
@@ -1567,7 +1575,14 @@ impl Engine {
             plan,
             why,
             crate::autorec::StopRule::of(&cfg),
-        )?;
+        );
+        let mut v = match started {
+            Ok(v) => v,
+            Err(e) => {
+                self.sync_monitor();
+                return Err(e);
+            }
+        };
         if let Some(id) = v["session"].as_str() {
             if pending {
                 store.set_pending(id, true)?;
@@ -1665,11 +1680,30 @@ impl Engine {
     /// Open or close the input monitor (dot-4uzgol.92) for `ui.monitor` and the window: the
     /// worker opens it off this thread, and a recording in progress keeps it closed.
     pub fn sync_monitor(&self) {
-        use crate::config::typed::Monitor;
+        use crate::config::typed::{Listen, Monitor};
         let cfg = &self.snapshot().config;
+        let phrase_hooks = cfg
+            .hooks
+            .iter()
+            .any(|h| h.enabled && h.event == "transcript.phrase" && !h.filter.phrases.is_empty());
+        let listen_wanted = self.monitoring.load(Ordering::SeqCst)
+            && cfg.app.listen == Listen::PhraseHooks
+            && phrase_hooks
+            && self.recorder.active_id().is_none();
+        let mut listener = self.listen.lock().expect("listen transcriber");
+        if !listen_wanted {
+            *listener = None;
+        } else if listener.is_none() {
+            match self.listen_plan(cfg) {
+                Ok(plan) => *listener = Some(crate::stt::capture::ListenTranscriber::start(plan)),
+                Err(e) => crate::elog!("oats-meetings-rs: idle phrase listening unavailable: {e}"),
+            }
+        }
+        let tap = listener.as_ref().map(|l| l.monitor_tap());
         // Auto-start listens through the monitor: it keeps it open while the app runs.
         let on = self.monitoring.load(Ordering::SeqCst)
-            && (cfg.record.auto_start.enabled
+            && (listen_wanted
+                || cfg.record.auto_start.enabled
                 || match cfg.ui.monitor {
                     Monitor::Off => false,
                     Monitor::Always => true,
@@ -1677,7 +1711,20 @@ impl Engine {
                 });
         let want = on.then(|| record::settings_of(cfg));
         self.recorder
-            .monitor(want, cfg.ui.monitor_retry.as_duration());
+            .monitor(want, cfg.ui.monitor_retry.as_duration(), tap);
+    }
+
+    fn listen_plan(&self, cfg: &Config) -> Result<crate::stt::capture::Plan> {
+        let settings = crate::stt::Settings::from_config(cfg, self.default_sessions_dir())?;
+        let secrets = self.secret_store(cfg);
+        let asr = self.recorder.make_asr(&settings, &|s| {
+            crate::stt::make_asr(s, cfg.network.allow, &*secrets)
+        })?;
+        Ok(crate::stt::capture::Plan {
+            asr,
+            settings,
+            bus: Arc::clone(&self.bus),
+        })
     }
 
     /// Let `ui.monitor` open the devices from now on (app launch; `Engine::new` alone never

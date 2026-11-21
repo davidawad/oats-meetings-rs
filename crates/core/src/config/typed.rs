@@ -86,6 +86,7 @@ pub struct McpHttp {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct App {
+    pub listen: Listen,
     pub hook_before_end: Dur,
     pub hook_cooldown: Dur,
     pub hook_history: u32,
@@ -267,6 +268,14 @@ pub struct Ui {
     pub tz: String,
     /// `ui.keys.<command>`: the command's shortcuts (`config::shortcut`), empty for none.
     pub keys: std::collections::BTreeMap<String, String>,
+}
+
+/// `app.listen`: whether idle monitor audio may drive phrase hooks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Listen {
+    Off,
+    PhraseHooks,
 }
 
 /// `ui.monitor`: when the input monitor holds the devices open.

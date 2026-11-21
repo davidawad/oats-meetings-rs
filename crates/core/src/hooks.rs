@@ -1017,7 +1017,13 @@ fn start(
     data: Value,
     only: Option<&[String]>,
 ) {
-    let key = session.clone().unwrap_or_default();
+    // Idle listen runs have no session directory; their private run id scopes cooldown and
+    // dedup without populating any envelope session fields.
+    let key = data["listen_run"]
+        .as_str()
+        .map(|id| format!("listen:{id}"))
+        .or_else(|| session.clone())
+        .unwrap_or_default();
     let dedup = spec.dedup_key(&key, topic, &data, seq);
     let hooks = hooks_on(&engine.snapshot().config, spec.name, only);
     if hooks.is_empty() {
@@ -1060,7 +1066,11 @@ fn start_phrase(
     if !phrase::any_hit(hooks, data) {
         return;
     }
-    let key = session.clone().unwrap_or_default();
+    let key = data["listen_run"]
+        .as_str()
+        .map(|id| format!("listen:{id}"))
+        .or_else(|| session.clone())
+        .unwrap_or_default();
     let mut ctx = context(engine, phrase::EVENT, session.as_deref(), Value::Null);
     ctx.seq = seq;
     let base = ctx.envelope("", "");

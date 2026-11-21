@@ -7,7 +7,9 @@
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::thread::JoinHandle;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Utc};
 use oats_audio::resample::Decimate3;
@@ -35,6 +37,105 @@ pub struct Plan {
 enum Msg {
     Audio(usize, Vec<f32>),
     Stop,
+}
+
+enum ListenMsg {
+    Audio(usize, Vec<f32>),
+    Stop,
+}
+
+/// Idle phrase listener. Audio is decimated and sent to an in-memory worker; this path has no
+/// Store and publishes only recognized utterances with an empty session.
+pub struct ListenTranscriber {
+    tx: Option<Sender<ListenMsg>>,
+    worker: Option<JoinHandle<()>>,
+    run_id: String,
+    tap: oats_audio::monitor::MonitorTap,
+}
+
+impl ListenTranscriber {
+    pub fn start(plan: Plan) -> Self {
+        let run_id = format!(
+            "listen-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        );
+        let (tx, rx) = channel();
+        let worker_id = run_id.clone();
+        let worker = std::thread::Builder::new()
+            .name("oats-listen-stt".into())
+            .spawn(move || {
+                let s = &plan.settings;
+                let mut tuning = s.tuning;
+                // The idle monitor has no saved reference channel for echo alignment. Keep mic and
+                // system utterances attributable and publish them as their source advances.
+                tuning.echo = None;
+                let mut live = Live::new(
+                    Arc::clone(&plan.asr),
+                    &s.language,
+                    s.chunk_secs,
+                    tuning,
+                    "you",
+                    "remote_1",
+                );
+                while let Ok(msg) = rx.recv() {
+                    match msg {
+                        ListenMsg::Audio(ch, pcm) => match live.push(ch, &pcm) {
+                            Ok(us) => emit_listen(&plan.bus, &worker_id, us),
+                            Err(e) => crate::elog!("oats-meetings-rs: idle phrase listening: {e}"),
+                        },
+                        ListenMsg::Stop => break,
+                    }
+                }
+                super::idle::touch(s.unload_after);
+            })
+            .expect("start idle phrase transcriber");
+        let tap_tx = tx.clone();
+        let dec = Arc::new(Mutex::new([Decimate3::default(), Decimate3::default()]));
+        let tap: oats_audio::monitor::MonitorTap = Arc::new(move |source, samples| {
+            let ch = usize::from(source == Source::System);
+            let mut out = Vec::new();
+            dec.lock().expect("listen resampler")[ch].push(samples, &mut out);
+            if !out.is_empty() {
+                let _ = tap_tx.send(ListenMsg::Audio(ch, out));
+            }
+        });
+        Self {
+            tx: Some(tx),
+            worker: Some(worker),
+            run_id,
+            tap,
+        }
+    }
+
+    /// Tap callback used by the input monitor. The callback only resamples and enqueues audio.
+    pub fn monitor_tap(&self) -> oats_audio::monitor::MonitorTap {
+        Arc::clone(&self.tap)
+    }
+
+    pub fn run_id(&self) -> &str {
+        &self.run_id
+    }
+}
+
+impl Drop for ListenTranscriber {
+    fn drop(&mut self) {
+        if let Some(tx) = self.tx.take() {
+            let _ = tx.send(ListenMsg::Stop);
+        }
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+fn emit_listen(bus: &Bus, run_id: &str, us: Vec<Utt>) {
+    for u in by_time(us) {
+        bus.publish("segment", json!({"session": null, "kind": "listen", "live": true,
+            "listen_run": run_id, "speaker": u.speaker, "text": u.text, "start": u.start, "end": u.end}));
+    }
 }
 
 struct LiveOutcome {

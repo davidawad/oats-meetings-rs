@@ -99,7 +99,8 @@ fn devices_timeout(wait: DeviceWait) -> ConfigError {
     )
 }
 
-/// The input monitor (dot-4uzgol.92, `ui.monitor`): meters while not recording. A worker thread
+/// The input monitor (`ui.monitor`): meters, and optionally feeds opt-in idle phrase listening.
+/// A worker thread
 /// opens and closes it, so a slow device open never holds the GUI thread or the caller.
 #[derive(Default)]
 struct MonState {
@@ -110,7 +111,10 @@ struct MonState {
     /// A recording start or one in progress holds the devices: the monitor stays closed.
     suspended: bool,
     /// The open monitor and the settings it was opened with.
-    open: Option<(AudioSettings, oats_audio::monitor::Monitor)>,
+    open: Option<(AudioSettings, oats_audio::monitor::Monitor, u64)>,
+    /// Optional idle transcription tap, rebuilt only when its generation changes.
+    listen_tap: Option<oats_audio::monitor::MonitorTap>,
+    tap_generation: u64,
     /// An open in flight on the worker (the lock is not held over it).
     opening: bool,
     /// The last failed open: its settings, when, and why.
@@ -133,6 +137,7 @@ type MonShared = Arc<(Mutex<MonState>, Condvar)>;
 #[derive(Debug, Clone, PartialEq)]
 pub struct MonitorState {
     pub open: bool,
+    pub listening: bool,
     pub levels: (f32, f32),
     pub blocks: (u64, u64),
     pub error: Option<String>,
@@ -184,7 +189,9 @@ fn monitor_worker(shared: MonShared, factory: Arc<Mutex<Factory>>, activity: Arc
             return;
         }
         let target = g.target().cloned();
-        if g.open.as_ref().map(|(st, _)| st) != target.as_ref() {
+        if g.open.as_ref().map(|(st, _, generation)| (st, *generation))
+            != target.as_ref().map(|st| (st, g.tap_generation))
+        {
             // Released before anything else: hiding the window or a record start frees the mic.
             g.open = None;
             cv.notify_all();
@@ -195,13 +202,18 @@ fn monitor_worker(shared: MonShared, factory: Arc<Mutex<Factory>>, activity: Arc
                 Some(g.retry - at.elapsed())
             }
             (Some(t), None, _) => {
-                let (t, epoch) = (t.clone(), g.epoch);
+                let (t, epoch, tap_generation, listen_tap) =
+                    (t.clone(), g.epoch, g.tap_generation, g.listen_tap.clone());
                 g.opening = true;
                 drop(g);
                 activity.lock().expect("activity").reset();
                 let feed = Arc::clone(&activity);
-                let tap: oats_audio::monitor::MonitorTap =
-                    Arc::new(move |src, samples| feed.lock().expect("activity").push(src, samples));
+                let tap: oats_audio::monitor::MonitorTap = Arc::new(move |src, samples| {
+                    feed.lock().expect("activity").push(src, samples);
+                    if let Some(listen) = &listen_tap {
+                        listen(src, samples);
+                    }
+                });
                 let opened = (factory.lock().expect("factory"))(&t)
                     .and_then(|be| oats_audio::monitor::start_tapped(be.as_ref(), &t, Some(tap)));
                 g = m.lock().expect("monitor");
@@ -209,9 +221,13 @@ fn monitor_worker(shared: MonShared, factory: Arc<Mutex<Factory>>, activity: Arc
                 match opened {
                     // Still wanted: keep it; else it is dropped (released) here and the loop
                     // looks again.
-                    Ok(mon) if g.target() == Some(&t) && g.epoch == epoch => {
+                    Ok(mon)
+                        if g.target() == Some(&t)
+                            && g.epoch == epoch
+                            && g.tap_generation == tap_generation =>
+                    {
                         g.failed = None;
-                        g.open = Some((t, mon));
+                        g.open = Some((t, mon, tap_generation));
                     }
                     Err(e) if g.epoch == epoch => g.failed = Some((t, Instant::now(), e.message)),
                     _ => {}
@@ -550,11 +566,26 @@ impl Recorder {
 
     /// Monitor with `want` (None: off); `retry` is how long a failed open waits. Returns at once:
     /// the worker opens and closes the devices.
-    pub fn monitor(&self, want: Option<AudioSettings>, retry: Duration) {
+    pub fn monitor(
+        &self,
+        want: Option<AudioSettings>,
+        retry: Duration,
+        listen_tap: Option<oats_audio::monitor::MonitorTap>,
+    ) {
         let (m, cv) = &*self.monitor;
         let mut g = m.lock().expect("monitor");
-        if g.want == want && g.retry == retry {
+        let tap_same = match (&g.listen_tap, &listen_tap) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if g.want == want && g.retry == retry && tap_same {
             return;
+        }
+        if !tap_same {
+            g.listen_tap = listen_tap;
+            g.tap_generation += 1;
+            g.open = None;
         }
         g.retry = retry;
         if let (Some(st), false) = (&want, g.worker) {
@@ -597,9 +628,10 @@ impl Recorder {
     /// holds the lock (never blocks).
     pub fn monitor_state(&self) -> Option<MonitorState> {
         let g = self.monitor.0.try_lock().ok()?;
-        let open = g.open.as_ref().map(|(_, m)| m);
+        let open = g.open.as_ref().map(|(_, m, _)| m);
         Some(MonitorState {
             open: open.is_some(),
+            listening: open.is_some() && g.listen_tap.is_some(),
             levels: open.map_or((0., 0.), |m| m.levels()),
             blocks: open.map_or((0, 0), |m| m.blocks()),
             error: g

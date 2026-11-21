@@ -97,7 +97,10 @@ fn widget(kind: Kind, value: Option<&Value>) -> Widget {
 /// first section with a matching prefix (so `ui.theme` is Appearance, other `ui.*` Window).
 pub const SECTIONS: &[(&str, &[&str])] = &[
     ("API & MCP", &["api.", "mcp."]),
-    ("Recording", &["audio.", "ui.monitor", "record."]),
+    (
+        "Recording",
+        &["audio.", "app.listen", "ui.monitor", "record."],
+    ),
     ("Transcription", &["stt."]),
     ("Speakers", &["speakers."]),
     ("Privacy", &["network.", "privacy.", "secrets."]),
@@ -144,6 +147,7 @@ const LABELS: &[(&str, &str)] = &[
         "Hide the window from screen capture",
     ),
     ("ui.monitor", "Input monitor"),
+    ("app.listen", "Listen for phrase hooks while idle"),
     ("record.auto_stop.enabled", "Stop recording after silence"),
     (
         "record.auto_stop.silence_level",

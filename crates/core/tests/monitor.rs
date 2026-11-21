@@ -11,6 +11,8 @@ use oats_audio::fake::FakeBackend;
 use oats_audio::{Capture, CaptureBackend, DeviceInfo, DeviceKind, OnSamples};
 use oats_core::action::Action;
 use oats_core::control::engine::{Engine, EngineOpts};
+use oats_core::hooks;
+use oats_core::stt::{Asr, Segment};
 use serde_json::json;
 
 /// Counts what the fake devices do: opens, releases and input callbacks.
@@ -162,6 +164,231 @@ fn show(r: &Rig, on: bool) {
         Action::WindowHide {}
     };
     r.engine.dispatch(&a).unwrap();
+}
+
+struct PhraseAsr;
+impl Asr for PhraseAsr {
+    fn name(&self) -> &'static str {
+        "phrase-test"
+    }
+    fn transcribe(&self, pcm: &[f32], _: &str) -> oats_core::config::Result<Vec<Segment>> {
+        Ok(if pcm.iter().any(|v| v.abs() > 0.1) {
+            vec![Segment {
+                start: 0.0,
+                end: pcm.len() as f64 / 16_000.0,
+                text: "oats listen".into(),
+            }]
+        } else {
+            vec![]
+        })
+    }
+}
+
+#[test]
+fn idle_phrase_listening_is_opt_in_sessionless_and_keeps_no_files() {
+    let r = rig();
+    let builds = Arc::new(AtomicUsize::new(0));
+    let b = Arc::clone(&builds);
+    r.engine.set_asr_factory(Box::new(move |_| {
+        b.fetch_add(1, Ordering::SeqCst);
+        Ok(Arc::new(PhraseAsr))
+    }));
+    r.engine
+        .set("stt.live.chunk", &json!("1s"), "test")
+        .unwrap();
+    r.engine
+        .set("app.listen", &json!("phrase-hooks"), "test")
+        .unwrap();
+    r.engine
+        .dispatch(&Action::HookAdd {
+            commands: None,
+            name: "idle-phrase".into(),
+            event: "transcript.phrase".into(),
+            command: Some(json!(["true"])),
+            shell: None,
+            timeout: None,
+            blocking: None,
+            enabled: None,
+            cwd: None,
+            r#match: Some(json!({"phrases": ["oats listen"], "speaker": "you", "cooldown": "30s"})),
+        })
+        .unwrap();
+    let events = r
+        .engine
+        .bus
+        .subscribe(vec!["segment".into(), "hook-decided".into()]);
+    r.engine.enable_monitor();
+    wait_until("idle monitor", || {
+        r.engine
+            .monitor_state()
+            .is_some_and(|m| m.open && m.listening)
+    });
+    let (mut segment, mut decision, mut fires) = (None, None, 0);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while Instant::now() < deadline && decision.is_none() {
+        if let Ok(line) = events.recv_timeout(Duration::from_millis(200)) {
+            let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if v["event"] == "segment"
+                && v["data"]["kind"] == "listen"
+                && v["data"]["speaker"] == "you"
+            {
+                segment = Some(v["data"].clone());
+            }
+            if v["event"] == "hook-decided" && v["data"]["event"] == "transcript.phrase" {
+                if v["data"]["fire"] == true {
+                    fires += 1;
+                    decision = Some(v["data"].clone());
+                }
+            }
+        }
+    }
+    let segment = segment.expect("no idle segment was published");
+    assert!(segment["session"].is_null());
+    assert_eq!(segment["speaker"], "you");
+    let decision = decision.expect("idle phrase did not reach transcript.phrase");
+    assert_eq!(decision["fire"], true, "{decision}");
+    assert!(decision["session"].is_null() || decision["session"] == "");
+    // The bus segment is sessionless and idle transcription creates no recording/session tree.
+    assert_eq!(builds.load(Ordering::SeqCst), 1);
+    assert!(walk(&r.dir.path().join("rec")).is_empty());
+    std::thread::sleep(Duration::from_millis(1200));
+    while let Ok(line) = events.try_recv() {
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        if v["event"] == "hook-decided"
+            && v["data"]["event"] == "transcript.phrase"
+            && v["data"]["fire"] == true
+        {
+            fires += 1;
+        }
+    }
+    assert_eq!(fires, 1, "one idle utterance fires once per listen run");
+}
+
+#[test]
+fn listen_off_does_not_build_asr_and_record_start_hands_off_listener() {
+    let r = rig();
+    let builds = Arc::new(AtomicUsize::new(0));
+    let b = Arc::clone(&builds);
+    r.engine.set_asr_factory(Box::new(move |_| {
+        b.fetch_add(1, Ordering::SeqCst);
+        Ok(Arc::new(PhraseAsr))
+    }));
+    r.engine
+        .dispatch(&Action::HookAdd {
+            commands: None,
+            name: "idle-phrase".into(),
+            event: "transcript.phrase".into(),
+            command: Some(json!(["true"])),
+            shell: None,
+            timeout: None,
+            blocking: None,
+            enabled: None,
+            cwd: None,
+            r#match: Some(json!({"phrases": ["oats listen"], "speaker": "you", "cooldown": "30s"})),
+        })
+        .unwrap();
+    r.engine.enable_monitor();
+    show(&r, true);
+    meters_move(&r);
+    assert_eq!(builds.load(Ordering::SeqCst), 0, "listen is off by default");
+    r.engine
+        .set("stt.live.chunk", &json!("1s"), "test")
+        .unwrap();
+    r.engine
+        .set("audio.transcribe", &json!("on"), "test")
+        .unwrap();
+    r.engine
+        .set("audio.echo_cancel", &json!(false), "test")
+        .unwrap();
+    r.engine
+        .set("app.listen", &json!("phrase-hooks"), "test")
+        .unwrap();
+    wait_until("idle listener", || {
+        r.engine.monitor_state().is_some_and(|m| m.listening)
+    });
+    let events = r
+        .engine
+        .bus
+        .subscribe(vec!["segment".into(), "hook-decided".into()]);
+    r.engine
+        .dispatch(&Action::RecordStart {
+            session: Some("handoff".into()),
+            title: None,
+        })
+        .unwrap();
+    assert!(!r.engine.monitor_state().unwrap().open);
+    let mut fires = 0;
+    let mut saw_recording_segment = false;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if let Ok(line) = events.recv_timeout(Duration::from_millis(100)) {
+            let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if v["event"] == "segment"
+                && v["data"]["session"] == "handoff"
+                && v["data"]["kind"] == "live"
+                && v["data"]["speaker"] == "you"
+            {
+                saw_recording_segment = true;
+            }
+            if v["event"] == "hook-decided"
+                && v["data"]["event"] == "transcript.phrase"
+                && v["data"]["fire"] == true
+            {
+                fires += 1;
+            }
+        }
+        if saw_recording_segment {
+            break;
+        }
+    }
+    assert!(
+        saw_recording_segment,
+        "recording transcriber did not receive the handoff audio"
+    );
+    std::thread::sleep(Duration::from_millis(1200));
+    while let Ok(line) = events.try_recv() {
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        if v["event"] == "hook-decided"
+            && v["data"]["event"] == "transcript.phrase"
+            && v["data"]["fire"] == true
+        {
+            fires += 1;
+        }
+    }
+    assert_eq!(fires, 1, "a phrase crossing record start must fire once");
+    r.engine.dispatch(&Action::RecordStop { by: None }).unwrap();
+}
+
+#[test]
+fn calendar_event_hooks_dispatch_without_a_session() {
+    let r = rig();
+    r.engine
+        .dispatch(&Action::HookAdd {
+            commands: None,
+            name: "calendar-idle".into(),
+            event: "calendar.ended".into(),
+            command: Some(json!(["true"])),
+            shell: None,
+            timeout: None,
+            blocking: None,
+            enabled: None,
+            cwd: None,
+            r#match: None,
+        })
+        .unwrap();
+    let events = r.engine.bus.subscribe(vec!["hook-decided".into()]);
+    hooks::fire(
+        &r.engine,
+        "calendar.ended",
+        json!({"session": null, "event_id": "idle-e1",
+        "overrun_ms": 0, "overrun": "0s", "end": "2026-11-21T00:00:00Z"}),
+    );
+    let line = events
+        .recv_timeout(Duration::from_secs(5))
+        .expect("idle calendar hook decision");
+    let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(v["data"]["event"], "calendar.ended");
+    assert!(v["data"]["session"].is_null());
 }
 
 #[test]

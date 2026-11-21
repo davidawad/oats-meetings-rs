@@ -1,10 +1,10 @@
 //! Phrase triggers (dot-4uzgol.111.6, docs/design/hooks.md L2): `transcript.phrase` fires a hook
-//! when a final utterance (a `segment` of kind `live` or `final`, never a partial) that survived
+//! when a final utterance (a `segment` of kind `listen`, `live` or `final`, never a partial) that survived
 //! echo removal says one of its `match.phrases`.
 //!
 //! A literal phrase matches the normalized utterance text (`normalize`: case-folded, punctuation
 //! stripped, whitespace collapsed) on word boundaries; a `re:` phrase is a regex run on the same
-//! normalized text. `data.live` is true for the live pass while recording, false for the final
+//! normalized text. `data.live` is true for live recording and idle listening, false for the final
 //! pass and for anything transcribed from a file (`segment.offline`). `match.speaker` is `you`
 //! (the mic: `you`, `room_*`), `remote` (everyone else) or `any`. `match.cooldown` (default `app.hook_cooldown`) holds per hook per session, in
 //! recording time: a hook does not fire on an utterance that starts within the cooldown of one it
@@ -29,7 +29,7 @@ pub const EVENT: &str = "transcript.phrase";
 
 /// The segment kinds that are final utterances: the live pass's and the final pass's. Anything
 /// else (a partial) never fires.
-pub const FINAL_KINDS: &[&str] = &["live", "final"];
+pub const FINAL_KINDS: &[&str] = &["live", "listen", "final"];
 
 /// `s` case-folded with its punctuation stripped: apostrophes go (`don't` is `dont`), any other
 /// character that is neither a letter, a digit nor whitespace is a word break (`follow-up` is

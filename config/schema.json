@@ -102,6 +102,17 @@
           "x-reload": "live",
           "x-ui": true
         },
+        "listen": {
+          "default": "off",
+          "description": "Transcribe the idle input monitor to fire enabled transcript.phrase hooks. Idle audio and transcript are never written to disk.",
+          "enum": [
+            "off",
+            "phrase-hooks"
+          ],
+          "type": "string",
+          "x-reload": "live",
+          "x-ui": true
+        },
         "menubar": {
           "default": false,
           "description": "Show a menubar / tray item.",
@@ -2623,7 +2634,7 @@
         },
         "monitor": {
           "default": "window_visible",
-          "description": "Input monitor: live mic and system-audio meters while not recording; the samples feed the meters and are dropped, never recorded or transcribed. window_visible monitors while the window is shown, always while the app runs, off never. Monitoring keeps the mic open, so the macOS orange mic indicator stays on while it runs; system audio uses the existing screen and system audio recording permission.",
+          "description": "Input monitor: live mic and system-audio meters while not recording. Samples are dropped unless app.listen = phrase-hooks and an enabled transcript.phrase hook exists; idle recognition is memory-only and never saves audio or transcript. window_visible monitors while the window is shown, always while the app runs, off never. Monitoring keeps the mic open, so the macOS orange mic indicator stays on while it runs; system audio uses the existing screen and system audio recording permission.",
           "enum": [
             "window_visible",
             "always",

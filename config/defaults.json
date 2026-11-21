@@ -10,6 +10,7 @@
     "hook_output": 65536,
     "hook_poll": "20ms",
     "hook_timeout": "30s",
+    "listen": "off",
     "menubar": false,
     "single_instance": true
   },

@@ -406,8 +406,11 @@ impl MainWindow {
             Rec::Recording { .. } => t.rec,
             Rec::Paused { .. } => t.pause,
         };
+        let listening = matches!(self.state.rec, Rec::Idle)
+            && self.engine.monitor_state().is_some_and(|m| m.listening);
         let word = match (self.state.pending, &self.state.rec) {
             (Some(p), _) => p.busy_label(),
+            (None, Rec::Idle) if listening => "Listening for phrase hooks",
             (None, Rec::Idle) => "Not recording",
             (None, Rec::Recording { .. }) => "Recording",
             (None, Rec::Paused { .. }) => "Paused",

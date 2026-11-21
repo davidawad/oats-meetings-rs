@@ -577,7 +577,7 @@ pub const KEYS: &[Key] = &[
         path: "ui.monitor",
         kind: Kind::Enum(UI_MONITOR),
         default: Def::S("window_visible"),
-        doc: "Input monitor: live mic and system-audio meters while not recording; the samples feed the meters and are dropped, never recorded or transcribed. window_visible monitors while the window is shown, always while the app runs, off never. Monitoring keeps the mic open, so the macOS orange mic indicator stays on while it runs; system audio uses the existing screen and system audio recording permission.",
+        doc: "Input monitor: live mic and system-audio meters while not recording. Samples are dropped unless app.listen = phrase-hooks and an enabled transcript.phrase hook exists; idle recognition is memory-only and never saves audio or transcript. window_visible monitors while the window is shown, always while the app runs, off never. Monitoring keeps the mic open, so the macOS orange mic indicator stays on while it runs; system audio uses the existing screen and system audio recording permission.",
         ui: true,
         reload: Reload::Live,
     },
@@ -971,6 +971,14 @@ pub const KEYS: &[Key] = &[
         default: Def::Empty,
         doc: "Commands run on recording and session events, one [[hooks]] table each. Set exactly one of command (one argv array) or commands (a list of argv arrays); commands start concurrently and each has its own run, timeout, ledger row, command_index and command-specific dedup key. Run through the shell only with shell = true. Other fields: event (one of the hook event table, listed by hook-events), optional name, timeout (default app.hook_timeout), enabled (default true), cwd (default the session folder) and match (a [hooks.match] table: title, attendees, source, calendar; for transcript.phrase also phrases and speaker/cooldown; for calendar.ending also before_end). blocking = true (only on record.before_start / record.before_stop) makes the recorder wait for every command up to its timeout, then go on whatever happened (fail open). A hook gets OATS_* environment and the oats.hook-event/1 envelope as JSON on stdin and in OATS_EVENT_FILE; it fires at most once per envelope dedup key. Edit with hook-add / -edit / -remove / -enable.",
         ui: false,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "app.listen",
+        kind: Kind::Enum(&["off", "phrase-hooks"]),
+        default: Def::S("off"),
+        doc: "Transcribe the idle input monitor to fire enabled transcript.phrase hooks. Idle audio and transcript are never written to disk.",
+        ui: true,
         reload: Reload::Live,
     },
     Key {
