@@ -257,8 +257,10 @@ pub fn open(st: &mut State, name: Option<&str>) {
                 .into_iter()
                 .find(|h| h["name"] == n)
                 .unwrap_or_default();
+            // A hook with one `command` lists `commands` empty.
             let commands = h["commands"]
                 .as_array()
+                .filter(|c| !c.is_empty())
                 .cloned()
                 .unwrap_or_else(|| vec![h["command"].clone()]);
             let lines: Vec<String> = commands
@@ -831,6 +833,7 @@ fn hook_row(w: &MainWindow, h: &Value, last: bool, cx: &mut Context<MainWindow>)
     }));
     let commands = h["commands"]
         .as_array()
+        .filter(|c| !c.is_empty())
         .cloned()
         .unwrap_or_else(|| vec![h["command"].clone()]);
     let command_lines: Vec<String> = commands
