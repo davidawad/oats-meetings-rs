@@ -782,6 +782,7 @@ mod tests {
             ("llm.backend", json!("openai-compatible")),
             ("llm.base_url", json!("")),
             ("ui.keys.template-editor-save", json!("mod-alt-s")),
+            ("ui.keys.edit-next-field", json!("g")),
         ]);
         seed(dir.path(), None);
         for name in ["Alpha", "Beta"] {
@@ -809,7 +810,7 @@ mod tests {
         });
         cx.run_until_parked();
         cx.simulate_input("QA Standup");
-        cx.simulate_keystrokes("enter tab");
+        cx.simulate_keystrokes("enter tab g");
         cx.simulate_input("##");
         cx.simulate_keystrokes("space");
         cx.simulate_input("Summary");

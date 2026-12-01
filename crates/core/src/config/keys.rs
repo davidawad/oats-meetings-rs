@@ -822,6 +822,14 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.keys.edit-next-field",
+        kind: Kind::Keys,
+        default: Def::S("tab"),
+        doc: "Move to the next field in a form. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.keys.note-save",
         kind: Kind::Keys,
         default: Def::S("mod-s"),

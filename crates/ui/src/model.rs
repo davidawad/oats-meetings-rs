@@ -115,6 +115,7 @@ pub const BINDINGS: &[Binding] = &[
         "Cancel the text field being edited",
         "Editing",
     ),
+    window("edit-next-field", "Move to the next form field", "Editing"),
     window("note-save", "Save Notes", "Editing"),
     window(
         "template-editor-save",

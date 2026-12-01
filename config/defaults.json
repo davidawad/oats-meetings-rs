@@ -283,6 +283,7 @@
       "back": "escape",
       "edit-cancel": "escape",
       "edit-commit": "enter",
+      "edit-next-field": "tab",
       "help": "?",
       "note-save": "mod-s",
       "privacy-toggle": "mod-shift-h",

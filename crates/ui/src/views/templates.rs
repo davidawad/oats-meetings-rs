@@ -229,16 +229,23 @@ impl Templates {
 
     /// Feed one key press to the open form; false when it is not the form's key (or no form).
     /// `command` is true when ctrl/alt/cmd is held.
-    pub fn key(&mut self, key: &str, key_char: Option<&str>, command: bool) -> bool {
+    pub fn key(
+        &mut self,
+        key: &str,
+        key_char: Option<&str>,
+        command: bool,
+        commit: bool,
+        next_field: bool,
+    ) -> bool {
         let Some(d) = self.draft.as_mut() else {
             return false;
         };
         match key {
-            "tab" => {
+            _ if next_field || (commit && d.field != Field::Prompt) => {
                 d.field = d.field.next();
                 d.all = false;
             }
-            "enter" if d.field == Field::Prompt => {
+            _ if commit && d.field == Field::Prompt => {
                 if std::mem::take(&mut d.all) {
                     d.prompt.clear();
                 }
@@ -558,9 +565,11 @@ fn editor(d: Draft, focus: FocusHandle, cx: &mut Context<MainWindow>) -> impl In
                 cx.notify();
                 return;
             }
+            let commit = map.matches("edit-commit", k);
+            let next_field = map.matches("edit-next-field", k);
             let mut handled = false;
             update(cx, this, |t, _w| {
-                handled = t.key(&k.key, k.key_char.as_deref(), command)
+                handled = t.key(&k.key, k.key_char.as_deref(), command, commit, next_field)
             });
             if handled {
                 cx.stop_propagation();
@@ -807,11 +816,14 @@ mod tests {
                 assert_eq!(names, ["Retrospective"]);
                 assert_eq!(t.selected.as_ref().unwrap().icon, "star");
                 t.edit();
-                assert!(t.key("x", Some("x"), false));
-                assert!(!t.key("escape", None, false));
+                assert!(t.key("x", Some("x"), false, false, false));
+                assert!(!t.key("escape", None, false, false, false));
                 t.cancel();
                 assert!(t.draft.is_none());
-                assert!(!t.key("x", Some("x"), false), "no form, key not taken");
+                assert!(
+                    !t.key("x", Some("x"), false, false, false),
+                    "no form, key not taken"
+                );
             });
             cx.notify();
         });

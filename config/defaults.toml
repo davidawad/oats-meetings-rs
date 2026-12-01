@@ -528,6 +528,8 @@ back = "escape"
 edit-cancel = "escape"
 # Commit the text field being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 edit-commit = "enter"
+# Move to the next field in a form. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+edit-next-field = "tab"
 # Show or hide the overlay listing every shortcut. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 help = "?"
 # Save Notes while editing. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

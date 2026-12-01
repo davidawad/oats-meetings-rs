@@ -267,7 +267,11 @@ impl Resolved {
                 .filter(|(c, _)| {
                     !matches!(
                         c.as_str(),
-                        "edit-commit" | "edit-cancel" | "note-save" | "template-editor-save"
+                        "edit-commit"
+                            | "edit-cancel"
+                            | "edit-next-field"
+                            | "note-save"
+                            | "template-editor-save"
                     )
                 })
                 .map(|(c, v)| (c.as_str(), v.as_str())),
