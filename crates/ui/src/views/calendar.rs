@@ -500,26 +500,26 @@ pub(crate) fn key(
     key: &str,
     key_char: Option<&str>,
     command: bool,
+    commit: bool,
+    cancel_edit: bool,
     cx: &mut Context<MainWindow>,
 ) -> bool {
     let cal = cx.default_global::<Cal>();
-    if key == "escape" {
-        if cal.field.is_some() || cal.selected.is_some() {
-            cal.field = None;
-            cal.selected = None;
-            cal.preview = None;
-        } else {
-            return false;
-        }
+    if cancel_edit && cal.selected.is_some() {
+        cal.selected = None;
+        cal.preview = None;
+        return true;
+    }
+    if cancel_edit && cal.field.is_some() {
+        cal.field = None;
         return true;
     }
     let Some(f) = cal.field else { return false };
     match key {
-        "enter" => {
+        _ if commit => {
             add(w, cx);
             return true;
         }
-        "escape" => cal.field = None,
         "tab" => {
             cal.field = Some(if f == Field::Name {
                 Field::Url
@@ -1199,7 +1199,16 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .on_key_down(cx.listener(|w, ev: &KeyDownEvent, _, cx| {
             let k = &ev.keystroke;
             let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
-            if key(w, &k.key, k.key_char.as_deref(), command, cx) {
+            let map = w.keymap();
+            if key(
+                w,
+                &k.key,
+                k.key_char.as_deref(),
+                command,
+                map.matches("edit-commit", k),
+                map.matches("edit-cancel", k),
+                cx,
+            ) {
                 cx.stop_propagation();
                 cx.notify();
             }
@@ -1322,7 +1331,7 @@ DTEND:20260101T153000Z\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Sync\r\nEND:VEVENT\r\nEND
             assert_eq!(p["location"], "Room 1");
             assert_eq!(p["video_url"], "https://meet.example");
             assert_eq!(p["attendees"][0], "Dana");
-            assert!(key(w, "escape", None, false, cx));
+            assert!(key(w, "escape", None, false, false, true, cx));
             assert!(cx.global::<Cal>().selected.is_none());
             assert!(cx.global::<Cal>().preview.is_none());
         });
@@ -1479,18 +1488,18 @@ DTEND:20260101T153000Z\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Sync\r\nEND:VEVENT\r\nEND
         view.update(cx, |v, cx| {
             cx.default_global::<Cal>().field = Some(Field::Name);
             for ch in ["w", "o", "r", "k"] {
-                assert!(key(v, ch, Some(ch), false, cx));
+                assert!(key(v, ch, Some(ch), false, false, false, cx));
             }
-            assert!(key(v, "tab", None, false, cx));
+            assert!(key(v, "tab", None, false, false, false, cx));
             for ch in url.chars() {
                 let c = ch.to_string();
-                key(v, &c, Some(&c), false, cx);
+                key(v, &c, Some(&c), false, false, false, cx);
             }
             assert!(
-                !key(v, "c", Some("c"), true, cx),
+                !key(v, "c", Some("c"), true, false, false, cx),
                 "ctrl-chords are not typed"
             );
-            assert!(key(v, "enter", None, false, cx));
+            assert!(key(v, "enter", None, false, true, false, cx));
             cx.notify();
         });
         cx.run_until_parked();

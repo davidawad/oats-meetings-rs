@@ -524,8 +524,14 @@ tz = ""
 [ui.keys]
 # Back out: close the shortcuts overlay or an open Settings dropdown, leave Recently deleted, clear the Sessions or Settings search, then the selection. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 back = "escape"
+# Cancel the text field being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+edit-cancel = "escape"
+# Commit the text field being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+edit-commit = "enter"
 # Show or hide the overlay listing every shortcut. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 help = "?"
+# Save Notes while editing. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+note-save = "mod-s"
 # Toggle hiding the window from screen capture. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 privacy-toggle = "mod-shift-h"
 # Quit. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
@@ -568,6 +574,8 @@ tab-sessions = "2"
 tab-settings = "7"
 # Go to the Templates tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 tab-templates = "4"
+# Save the template being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+template-editor-save = "mod-s, mod-enter"
 # Hide the window. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 window-hide = "mod-w"
 # Show the window. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

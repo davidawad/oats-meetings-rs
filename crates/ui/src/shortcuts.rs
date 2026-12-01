@@ -48,6 +48,9 @@ impl Keymap {
     /// The command a keystroke runs; `platform` is spelled as `display` spells it.
     pub fn command_for(&self, platform: &str) -> Option<&'static str> {
         self.entries.iter().find_map(|(b, ks)| {
+            if contextual(b.command) {
+                return None;
+            }
             ks.iter()
                 .any(|k| display(k) == platform)
                 .then_some(b.command)
@@ -58,6 +61,7 @@ impl Keymap {
     pub fn chords(&self) -> Vec<(String, &'static str)> {
         self.entries
             .iter()
+            .filter(|(b, _)| !contextual(b.command))
             .flat_map(|(b, ks)| {
                 ks.iter()
                     .filter(|k| shortcut::is_chord(k))
@@ -74,6 +78,18 @@ impl Keymap {
             .find_map(|p| self.command_for(p))
     }
 
+    /// Whether `k` matches one of the context-only editor keys.
+    pub fn matches(&self, command: &str, k: &Keystroke) -> bool {
+        let Some((_, keys)) = self.entries.iter().find(|(b, _)| b.command == command) else {
+            return false;
+        };
+        let pressed = spellings(k);
+        keys.iter().any(|key| {
+            let shown = display(key);
+            pressed.iter().any(|p| p == &shown)
+        })
+    }
+
     /// `{command: [keystroke, ...]}` as this platform spells them: what `ui-state` reports.
     pub fn json(&self) -> Value {
         let m: Map<String, Value> = self
@@ -86,6 +102,15 @@ impl Keymap {
             .collect();
         Value::Object(m)
     }
+}
+
+/// These keys are read only by the editor or dialog that owns the current focus. They may share
+/// their defaults with window shortcuts because the two contexts never handle the same event.
+pub fn contextual(command: &str) -> bool {
+    matches!(
+        command,
+        "edit-commit" | "edit-cancel" | "note-save" | "template-editor-save"
+    )
 }
 
 /// A canonical keystroke as this platform spells it (`mod-shift-r` is `ctrl-shift-r` on Linux).

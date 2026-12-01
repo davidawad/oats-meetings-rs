@@ -260,9 +260,18 @@ impl Resolved {
             ));
         }
         crate::speakers::check(&cfg.speakers)?;
-        if let Some((k, a, b)) =
-            super::shortcut::clash(cfg.ui.keys.iter().map(|(c, v)| (c.as_str(), v.as_str())))
-        {
+        if let Some((k, a, b)) = super::shortcut::clash(
+            cfg.ui
+                .keys
+                .iter()
+                .filter(|(c, _)| {
+                    !matches!(
+                        c.as_str(),
+                        "edit-commit" | "edit-cancel" | "note-save" | "template-editor-save"
+                    )
+                })
+                .map(|(c, v)| (c.as_str(), v.as_str())),
+        ) {
             return Err(ConfigError::new(
                 "invalid_combination",
                 format!("shortcut '{k}' is on both ui.keys.{a} and ui.keys.{b}"),
@@ -351,6 +360,19 @@ mod tests {
         let r = resolve(&base()).unwrap();
         let c = r.typed().unwrap();
         assert_eq!(c.license.spdx, "GPL-3.0-or-later");
+    }
+
+    #[test]
+    fn editor_keys_can_overlap_window_keys_but_window_clashes_still_fail() {
+        assert!(
+            with_user(
+                "[ui.keys]\nedit-commit = \"mod-shift-r\"\nedit-cancel = \"escape\"\ntemplate-editor-save = \"mod-shift-r\"\n"
+            )
+                .is_ok()
+        );
+        let error = with_user("[ui.keys]\nrecord-start = \"mod-x\"\nrecord-stop = \"mod-x\"\n")
+            .unwrap_err();
+        assert_eq!(error.code, "invalid_combination");
     }
 
     #[test]

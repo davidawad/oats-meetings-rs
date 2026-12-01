@@ -132,8 +132,6 @@ impl Notes {
             return EditKey::Ignored;
         };
         match key {
-            "s" if command => EditKey::Commit,
-            "escape" => EditKey::Cancel,
             "enter" => {
                 if std::mem::take(&mut self.all) {
                     buf.clear();
@@ -375,9 +373,15 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                 .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                     let k = &ev.keystroke;
                     let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
-                    let r = cx
-                        .global_mut::<Notes>()
-                        .key(&k.key, k.key_char.as_deref(), command);
+                    let map = this.keymap();
+                    let r = if map.matches("note-save", k) {
+                        EditKey::Commit
+                    } else if map.matches("edit-cancel", k) {
+                        EditKey::Cancel
+                    } else {
+                        cx.global_mut::<Notes>()
+                            .key(&k.key, k.key_char.as_deref(), command)
+                    };
                     match r {
                         EditKey::Commit => save(this, cx),
                         EditKey::Cancel => cx.global_mut::<Notes>().cancel_edit(),
@@ -625,7 +629,7 @@ mod tests {
         assert_eq!(n.key("enter", Some("\n"), false), EditKey::Handled);
         assert_eq!(n.key("z", Some("z"), false), EditKey::Handled);
         assert_eq!(n.key("c", Some("c"), true), EditKey::Ignored);
-        assert_eq!(n.key("s", Some("s"), true), EditKey::Commit);
+        assert_eq!(n.key("s", Some("s"), true), EditKey::Ignored);
         assert_eq!(n.edit.as_deref(), Some("a\nz"));
         assert!(n.save(&engine));
         assert_eq!(n.edit, None);
@@ -640,7 +644,7 @@ mod tests {
 
         n.begin_edit();
         n.key("q", Some("q"), false);
-        assert_eq!(n.key("escape", None, false), EditKey::Cancel);
+        assert_eq!(n.key("escape", None, false), EditKey::Ignored);
         n.cancel_edit();
         assert_eq!(n.text, "a\nz");
     }
@@ -684,7 +688,10 @@ mod tests {
 
     #[test]
     fn notes_tab_renders_and_drives_edit_save_and_regenerate() {
-        let (engine, dir) = testutil::engine(&[("notes.confirm_regenerate", json!(false))]);
+        let (engine, dir) = testutil::engine(&[
+            ("notes.confirm_regenerate", json!(false)),
+            ("ui.keys.note-save", json!("mod-alt-s")),
+        ]);
         seed(dir.path(), None);
         let mut cx = TestAppContext::single();
         let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
@@ -703,7 +710,7 @@ mod tests {
             );
             assert_eq!(n.templates.len(), 2);
         });
-        // Edit, type through the focused editor's key handler, save with ctrl-s.
+        // Edit, type through the focused editor's key handler, save with the rebound key.
         view.update(cx, |_, cx| {
             cx.global_mut::<Notes>().begin_edit();
             cx.notify();
@@ -716,6 +723,17 @@ mod tests {
             assert_eq!(cx.global::<Notes>().edit.as_deref(), Some("hi\nx"));
         });
         cx.simulate_keystrokes("ctrl-s");
+        view.update(cx, |_, cx| {
+            assert!(
+                cx.global::<Notes>().edit.is_some(),
+                "the old key no longer saves"
+            );
+        });
+        cx.simulate_keystrokes(if crate::shortcuts::MACOS {
+            "cmd-alt-s"
+        } else {
+            "ctrl-alt-s"
+        });
         cx.run_until_parked();
         view.update(cx, |v, cx| {
             assert_eq!(cx.global::<Notes>().edit, None);
@@ -763,6 +781,7 @@ mod tests {
             ("notes.confirm_regenerate", json!(false)),
             ("llm.backend", json!("openai-compatible")),
             ("llm.base_url", json!("")),
+            ("ui.keys.template-editor-save", json!("mod-alt-s")),
         ]);
         seed(dir.path(), None);
         for name in ["Alpha", "Beta"] {
@@ -779,7 +798,7 @@ mod tests {
         view.update(cx, |_, cx| {
             assert!(cx.global::<Notes>().templates.is_empty())
         });
-        // Templates tab > New > "QA Standup" > ctrl-s.
+        // Templates tab > New > "QA Standup" > the configured Notes save chord.
         view.update(cx, |v, cx| v.switch_tab(Tab::Templates, cx));
         cx.run_until_parked();
         view.update_in(cx, |_, window, cx| {
@@ -795,6 +814,17 @@ mod tests {
         cx.simulate_keystrokes("space");
         cx.simulate_input("Summary");
         cx.simulate_keystrokes("ctrl-s");
+        view.update(cx, |_, cx| {
+            assert!(
+                cx.global::<Templates>().draft.is_some(),
+                "the old key no longer saves"
+            );
+        });
+        cx.simulate_keystrokes(if crate::shortcuts::MACOS {
+            "cmd-alt-s"
+        } else {
+            "ctrl-alt-s"
+        });
         cx.run_until_parked();
         view.update(cx, |_, cx| assert_eq!(cx.global::<Templates>().error, None));
         // Back on Notes the new template is offered and Regenerate gets past the template check

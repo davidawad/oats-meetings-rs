@@ -281,7 +281,10 @@
     "drive_wait": "10s",
     "keys": {
       "back": "escape",
+      "edit-cancel": "escape",
+      "edit-commit": "enter",
       "help": "?",
+      "note-save": "mod-s",
       "privacy-toggle": "mod-shift-h",
       "quit": "mod-q",
       "record-pause": "mod-shift-p",
@@ -303,6 +306,7 @@
       "tab-sessions": "2",
       "tab-settings": "7",
       "tab-templates": "4",
+      "template-editor-save": "mod-s, mod-enter",
       "window-hide": "mod-w",
       "window-show": "mod-shift-o",
       "window-toggle": "mod-shift-w"

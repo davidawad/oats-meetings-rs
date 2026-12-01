@@ -233,12 +233,7 @@ pub fn key(st: &mut State, engine: &Engine, k: &Keystroke, command: Option<&str>
         && k.key_char
             .as_deref()
             .is_some_and(|c| !c.is_empty() && !c.chars().any(char::is_control));
-    let fallback = match k.key.as_str() {
-        "enter" => Some("sessions-open"),
-        "escape" => Some("back"),
-        _ => None,
-    };
-    match command.filter(|_| !types).or(fallback) {
+    match command.filter(|_| !types) {
         Some("sessions-next") => step(st, true),
         Some("sessions-prev") => step(st, false),
         Some("sessions-open") => enter(st, engine),
@@ -367,7 +362,7 @@ mod tests {
         open(&mut st, "audio.mic.device", "fake.mic2");
         assert_eq!(open_combo(&st).unwrap().at, 2, "opens on the current value");
         typed(&mut st, &engine, "system");
-        press(&mut st, &engine, "enter", None);
+        press(&mut st, &engine, "enter", Some("sessions-open"));
         assert_eq!(engine.snapshot().config.audio.mic.device, "");
         // Escape closes without writing; a j typed into the filter is a j, not a move.
         open(&mut st, "ui.theme", "system");
@@ -383,12 +378,12 @@ mod tests {
         // typed, and a rejection keeps it open with the reason.
         open(&mut st, "ui.theme", "system");
         typed(&mut st, &engine, "zz");
-        press(&mut st, &engine, "enter", None);
+        press(&mut st, &engine, "enter", Some("sessions-open"));
         assert!(open_combo(&st).is_some());
         close(&mut st);
         open(&mut st, "audio.system.device", "");
         typed(&mut st, &engine, "nope.dev");
-        press(&mut st, &engine, "enter", None);
+        press(&mut st, &engine, "enter", Some("sessions-open"));
         assert!(open_combo(&st).is_some());
         assert!(st
             .edit

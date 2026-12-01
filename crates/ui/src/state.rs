@@ -839,14 +839,11 @@ impl State {
         let Some(e) = self.edit.as_mut() else {
             return EditKey::Ignored;
         };
-        match key {
-            "enter" => EditKey::Commit,
-            "escape" => EditKey::Cancel,
-            _ if type_key(&mut e.buf, &mut e.all, key, key_char, command) => {
-                e.error = None;
-                EditKey::Handled
-            }
-            _ => EditKey::Ignored,
+        if type_key(&mut e.buf, &mut e.all, key, key_char, command) {
+            e.error = None;
+            EditKey::Handled
+        } else {
+            EditKey::Ignored
         }
     }
 
@@ -1059,7 +1056,7 @@ mod tests {
             assert_eq!(st.edit_key(c, Some(c), false), EditKey::Handled);
         }
         assert_eq!(st.edit_key("c", Some("c"), true), EditKey::Ignored);
-        assert_eq!(st.edit_key("enter", None, false), EditKey::Commit);
+        assert_eq!(st.edit_key("enter", None, false), EditKey::Ignored);
         st.commit_edit(&engine);
         let e = st.edit.clone().expect("rejected edit stays open");
         assert!(e.error.is_some(), "bogus model is rejected inline");

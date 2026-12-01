@@ -106,6 +106,22 @@ const fn window(command: &'static str, label: &'static str, group: &'static str)
 /// Every shortcut, in the order the help overlay and the Settings section list them.
 pub const BINDINGS: &[Binding] = &[
     window(
+        "edit-commit",
+        "Commit the text field being edited",
+        "Editing",
+    ),
+    window(
+        "edit-cancel",
+        "Cancel the text field being edited",
+        "Editing",
+    ),
+    window("note-save", "Save Notes", "Editing"),
+    window(
+        "template-editor-save",
+        "Save the template being edited",
+        "Editing",
+    ),
+    window(
         "record-toggle",
         "Start recording, or pause / resume",
         "Recording",

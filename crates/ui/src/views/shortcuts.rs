@@ -64,14 +64,27 @@ impl MainWindow {
             return true;
         }
         if crate::combo::open_combo(&self.state).is_some() {
-            let bound = self.keymap().bare(k);
+            let map = self.keymap();
+            let bound = if map.matches("back", k) || map.matches("edit-cancel", k) {
+                Some("back")
+            } else {
+                map.bare(k)
+            };
             let used = crate::combo::key(&mut self.state, &self.engine, k, bound);
             self.reveal_combo();
             return used;
         }
         let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
         if self.state.edit.is_some() {
-            match self.state.edit_key(&k.key, k.key_char.as_deref(), command) {
+            let map = self.keymap();
+            let result = if map.matches("edit-commit", k) {
+                EditKey::Commit
+            } else if map.matches("edit-cancel", k) {
+                EditKey::Cancel
+            } else {
+                self.state.edit_key(&k.key, k.key_char.as_deref(), command)
+            };
+            match result {
                 EditKey::Commit => self.state.commit_edit(&self.engine),
                 EditKey::Cancel => {
                     if !settings::escape(&mut self.state) {
@@ -279,8 +292,7 @@ impl MainWindow {
         let Some(command) = self.keys.listening else {
             return;
         };
-        let m = &k.modifiers;
-        if k.key == "escape" && !(m.control || m.alt || m.platform || m.shift) {
+        if self.keymap().matches("back", k) {
             return self.stop_listening(cx);
         }
         match shortcuts::recorded(k) {
@@ -341,7 +353,11 @@ impl MainWindow {
         let mut all: Vec<(&str, String)> = map
             .entries
             .iter()
-            .filter(|(x, _)| x.command != command)
+            .filter(|(x, _)| {
+                x.command != command
+                    && !shortcuts::contextual(command)
+                    && !shortcuts::contextual(x.command)
+            })
             .map(|(x, ks)| (x.command, ks.join(", ")))
             .collect();
         all.push((command, joined.clone()));
@@ -860,6 +876,49 @@ mod tests {
             dump(&view, cx)["keys"]["map"]["record-toggle"],
             json!(["r"])
         );
+    }
+
+    #[test]
+    fn editor_and_dialog_keys_follow_the_configured_bindings() {
+        let (engine, _d) = testutil::engine(&[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+        for (key, value) in [
+            ("ui.keys.edit-commit", "mod-enter"),
+            ("ui.keys.edit-cancel", "z"),
+            ("ui.keys.back", "e"),
+        ] {
+            model::dispatch(&engine, "config-set", json!({"key": key, "value": value})).unwrap();
+        }
+
+        keys(cx, "7 / h i enter");
+        view.read_with(cx, |v, _| {
+            assert!(v.state.edit.is_some(), "Enter is no longer the commit key");
+        });
+        keys(cx, &own("enter"));
+        view.read_with(cx, |v, _| {
+            assert!(v.state.edit.is_none());
+            assert_eq!(v.state.settings_ui.query, "hi");
+        });
+
+        keys(cx, "/ escape");
+        view.read_with(cx, |v, _| {
+            assert!(v.state.edit.is_some(), "Escape is no longer the cancel key");
+        });
+        keys(cx, "z");
+        view.read_with(cx, |v, _| {
+            assert_eq!(
+                v.state.edit.as_ref().map(|edit| edit.buf.as_str()),
+                Some("")
+            );
+        });
+        keys(cx, "z");
+        view.read_with(cx, |v, _| assert!(v.state.edit.is_none()));
+
+        keys(cx, "?");
+        view.read_with(cx, |v, _| assert!(v.keys.help));
+        keys(cx, "e");
+        view.read_with(cx, |v, _| assert!(!v.keys.help));
     }
 
     #[test]

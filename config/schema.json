@@ -2406,9 +2406,33 @@
               "x-reload": "live",
               "x-ui": true
             },
+            "edit-cancel": {
+              "default": "escape",
+              "description": "Cancel the text field being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "edit-commit": {
+              "default": "enter",
+              "description": "Commit the text field being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
             "help": {
               "default": "?",
               "description": "Show or hide the overlay listing every shortcut. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "note-save": {
+              "default": "mod-s",
+              "description": "Save Notes while editing. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
@@ -2577,6 +2601,14 @@
             "tab-templates": {
               "default": "4",
               "description": "Go to the Templates tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "template-editor-save": {
+              "default": "mod-s, mod-enter",
+              "description": "Save the template being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",

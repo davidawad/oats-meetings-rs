@@ -229,19 +229,11 @@ impl Templates {
 
     /// Feed one key press to the open form; false when it is not the form's key (or no form).
     /// `command` is true when ctrl/alt/cmd is held.
-    pub fn key(
-        &mut self,
-        w: &MainWindow,
-        key: &str,
-        key_char: Option<&str>,
-        command: bool,
-    ) -> bool {
+    pub fn key(&mut self, key: &str, key_char: Option<&str>, command: bool) -> bool {
         let Some(d) = self.draft.as_mut() else {
             return false;
         };
         match key {
-            "escape" => self.cancel(),
-            "enter" | "s" if command => self.save(w),
             "tab" => {
                 d.field = d.field.next();
                 d.all = false;
@@ -553,9 +545,22 @@ fn editor(d: Draft, focus: FocusHandle, cx: &mut Context<MainWindow>) -> impl In
         .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
             let k = &ev.keystroke;
             let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
+            let map = this.keymap();
+            if map.matches("edit-cancel", k) {
+                cx.global_mut::<Templates>().cancel();
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
+            if map.matches("template-editor-save", k) {
+                cx.global_mut::<Templates>().save(this);
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
             let mut handled = false;
-            update(cx, this, |t, w| {
-                handled = t.key(w, &k.key, k.key_char.as_deref(), command)
+            update(cx, this, |t, _w| {
+                handled = t.key(&k.key, k.key_char.as_deref(), command)
             });
             if handled {
                 cx.stop_propagation();
@@ -802,10 +807,11 @@ mod tests {
                 assert_eq!(names, ["Retrospective"]);
                 assert_eq!(t.selected.as_ref().unwrap().icon, "star");
                 t.edit();
-                assert!(t.key(w, "x", Some("x"), false));
-                assert!(t.key(w, "escape", None, false));
+                assert!(t.key("x", Some("x"), false));
+                assert!(!t.key("escape", None, false));
+                t.cancel();
                 assert!(t.draft.is_none());
-                assert!(!t.key(w, "x", Some("x"), false), "no form, key not taken");
+                assert!(!t.key("x", Some("x"), false), "no form, key not taken");
             });
             cx.notify();
         });
