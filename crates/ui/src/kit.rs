@@ -376,7 +376,7 @@ pub fn combo_item(
         .gap(px(10.))
         .px(px(10.))
         .py(px(7.))
-        .rounded(px(6.))
+        .corners(Radius::Item)
         .text_size(px(13.))
         .cursor_pointer()
         .when(highlighted, |d| d.bg(rgb(t.accent_soft)))

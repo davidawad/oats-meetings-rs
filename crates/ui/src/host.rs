@@ -557,10 +557,11 @@ mod tests {
     use gpui::TestAppContext;
 
     #[test]
-    fn run_env_with_an_unknown_key_reports_the_code_the_key_and_the_config_path() {
+    fn run_env_with_a_bad_value_reports_the_code_the_key_and_the_config_path() {
+        // An unknown key only warns at launch (dot-4uzgol.122); a value no theme resolves is fatal.
         let dir = tempfile::tempdir().expect("tempdir");
         let cfg = dir.path().join("config.toml");
-        std::fs::write(&cfg, "[stt.local]\nno_such_key = 1\n").expect("write config");
+        std::fs::write(&cfg, "[ui]\ntheme = \"no-such-theme\"\n").expect("write config");
         let (cfg_s, home) = (cfg.display().to_string(), dir.path().display().to_string());
         let env = |k: &str| match k {
             "OATS_CONFIG" => Some(cfg_s.clone()),
@@ -573,8 +574,8 @@ mod tests {
         let [msg] = reported.as_slice() else {
             panic!("one report, got {reported:?}");
         };
-        assert!(msg.contains("error[unknown_key]"), "{msg}");
-        assert!(msg.contains("'stt.local.no_such_key'"), "{msg}");
+        assert!(msg.contains("error[invalid_combination]"), "{msg}");
+        assert!(msg.contains("no-such-theme"), "{msg}");
         assert!(msg.contains(&cfg_s), "{msg}");
     }
 
