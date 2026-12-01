@@ -36,6 +36,10 @@ for out in $(nix "${nixf[@]}" path-info -r $roots | sort -u); do
   [ -d "$out/lib" ] && ld="$ld:$out/lib"
 done
 export PATH="${PATH}${paths}"
+# Build scripts such as whisper-rs-sys invoke cmake by name. Prefer the pinned Nix
+# executable so its Nix library closure is paired with the Nix LD_LIBRARY_PATH.
+cmake_out=$(nix "${nixf[@]}" build --no-link --print-out-paths "$NIXPKGS#cmake" | head -1)
+export PATH="$cmake_out/bin:$PATH"
 export PKG_CONFIG_PATH="${pc#:}"
 export LD_LIBRARY_PATH="${ld#:}"
 export RUSTFLAGS="${RUSTFLAGS:-} $(echo "${ld#:}" | tr ':' '\n' | sed 's/^/-L native=/' | tr '\n' ' ')"
