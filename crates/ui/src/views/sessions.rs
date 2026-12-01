@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use crate::kit::{self, Icon, Kind, Size};
 use crate::model;
 use crate::state::{Edit, SessionRow, State, Tab};
-use crate::theme::{self, MONO};
+use crate::theme;
 use crate::view::{edit_text, MainWindow};
 
 pub(crate) const RENAME: &str = "session:rename";
@@ -588,7 +588,7 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
             .children((!s.title.is_empty()).then(|| {
                 div()
                     .debug_selector(|| "delete-confirm-id".into())
-                    .font_family(MONO)
+                    .font_family(theme::mono())
                     .text_size(px(12.))
                     .text_color(rgb(t.dim))
                     .child(format!("({id2})"))

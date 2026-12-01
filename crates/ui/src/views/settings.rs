@@ -24,7 +24,7 @@ use crate::kit::{self, Icon, Kind, Size};
 use crate::model;
 use crate::settings::{self, Group, Row, Widget};
 use crate::state::{State, Tab};
-use crate::theme::{self, MONO};
+use crate::theme::{self, Skin};
 use crate::view::{edit_text, MainWindow};
 
 /// The search bar's `Edit` path.
@@ -390,7 +390,7 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
                 )
                 .child(
                     div()
-                        .font_family(MONO)
+                        .font_family(theme::mono())
                         .text_size(px(11.))
                         .text_color(rgb(t.faint))
                         .child(marked(path, q)),
@@ -432,7 +432,7 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
         .min_h(px(52.))
         .px(px(16.))
         .py(px(8.))
-        .when(!last, |d| d.border_b_1().border_color(rgb(t.line)))
+        .when(!last, |d| d.outline_b(t.line))
         .when(target, |d| d.bg(rgb(t.accent_soft)))
         .debug_selector(move || format!("row-{path}"))
         .when(target && w.state.settings_ui.reveal, |d| {
@@ -633,14 +633,11 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        assert_eq!(
-            engine.snapshot().config.ui.theme,
-            oats_core::config::typed::Theme::Light
-        );
+        assert_eq!(engine.snapshot().config.ui.theme, "light");
         view.read_with(cx, |v, _| {
             assert_eq!(
                 v.theme,
-                crate::theme::Theme::LIGHT,
+                crate::theme::Theme::light(),
                 "the next frame repaints light"
             );
             assert!(v.state.settings.iter().any(|g| g.name == "Appearance"));
@@ -843,16 +840,10 @@ mod tests {
         assert_eq!(combo(&view, cx)["options"], json!(["light"]));
         keys(cx, "escape");
         assert_eq!(combo(&view, cx), Value::Null);
-        assert_eq!(
-            engine.snapshot().config.ui.theme,
-            oats_core::config::typed::Theme::System
-        );
+        assert_eq!(engine.snapshot().config.ui.theme, "system");
         cx.simulate_click(field.center(), gpui::Modifiers::default());
         cx.run_until_parked();
         keys(cx, "d a r k enter");
-        assert_eq!(
-            engine.snapshot().config.ui.theme,
-            oats_core::config::typed::Theme::Dark
-        );
+        assert_eq!(engine.snapshot().config.ui.theme, "dark");
     }
 }

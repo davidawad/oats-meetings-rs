@@ -40,16 +40,22 @@ fn a_themes_table_in_the_file_is_one_value() {
     );
     let t = theme::resolve(&snap.config.ui, true).theme;
     assert_eq!(t.name, "flat");
-    assert_eq!((t.style.radius, t.style.bezels, t.style.grid), (0, false, false));
+    assert_eq!(
+        (t.style.radius, t.style.bezels, t.style.grid),
+        (0, false, false)
+    );
 }
 
 #[test]
 fn one_entry_is_set_by_its_dotted_path_and_typed() {
     let d = tempfile::tempdir().unwrap();
     let (e, cfg) = engine(d.path());
-    e.set("ui.themes.mine.accent", &json!("#112233"), "test").unwrap();
-    e.set("ui.themes.mine.style.radius", &json!("0"), "test").unwrap();
-    e.set("ui.themes.mine.style.grid", &json!("false"), "test").unwrap();
+    e.set("ui.themes.mine.accent", &json!("#112233"), "test")
+        .unwrap();
+    e.set("ui.themes.mine.style.radius", &json!("0"), "test")
+        .unwrap();
+    e.set("ui.themes.mine.style.grid", &json!("false"), "test")
+        .unwrap();
     e.set("ui.theme", &json!("mine"), "test").unwrap();
     let text = std::fs::read_to_string(&cfg).unwrap();
     assert!(text.contains("[ui.themes.mine]"), "{text}");
@@ -57,7 +63,10 @@ fn one_entry_is_set_by_its_dotted_path_and_typed() {
     let ui = e.snapshot().config.ui.clone();
     assert_eq!(ui.themes["mine"]["style"]["grid"], json!(false));
     let t = theme::resolve(&ui, true).theme;
-    assert_eq!((t.accent, t.style.radius, t.style.grid), (0x112233, 0, false));
+    assert_eq!(
+        (t.accent, t.style.radius, t.style.grid),
+        (0x112233, 0, false)
+    );
     // A bad token is vetoed before the file is touched.
     let err = e
         .set("ui.themes.mine.accent", &json!("blue"), "test")
@@ -93,7 +102,8 @@ fn ui_theme_must_name_a_theme() {
     let err = e.set("ui.theme", &json!("nope"), "test").unwrap_err();
     assert_eq!(err.code, "invalid_combination");
     e.set("ui.theme", &json!("omarchy"), "test").unwrap();
-    e.set("ui.theme", &json!("~/themes/mine.toml"), "test").unwrap();
+    e.set("ui.theme", &json!("~/themes/mine.toml"), "test")
+        .unwrap();
     e.set("ui.style.borders", &json!("off"), "test").unwrap();
     e.set("ui.style.radius", &json!("0"), "test").unwrap();
     let ui = e.snapshot().config.ui.clone();

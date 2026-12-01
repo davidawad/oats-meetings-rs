@@ -2344,7 +2344,12 @@ pub fn choices() -> Vec<(&'static str, Vec<String>)> {
         .filter_map(|k| match k.kind {
             Kind::Bool => Some((k.path, vec!["true".to_string(), "false".to_string()])),
             Kind::Enum(vs) => Some((k.path, vs.iter().map(|v| v.to_string()).collect())),
-            Kind::Str | Kind::Int { .. } | Kind::Duration { .. } | Kind::Keys | Kind::Hooks | Kind::Themes => None,
+            Kind::Str
+            | Kind::Int { .. }
+            | Kind::Duration { .. }
+            | Kind::Keys
+            | Kind::Hooks
+            | Kind::Themes => None,
         })
         .collect()
 }

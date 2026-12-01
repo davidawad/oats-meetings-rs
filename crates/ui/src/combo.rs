@@ -81,6 +81,28 @@ pub fn options(st: &State, path: &str) -> Vec<Opt> {
             .map(|v| opt(v, &label(path, v), "", *v == def))
             .collect();
     }
+    // A choice computed when Settings is built (`ui.theme`: built-ins, omarchy, `ui.themes`).
+    let picked = st
+        .settings
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find_map(|r| match &r.widget {
+            Widget::Choice { options, .. } if r.path == path => Some(options.clone()),
+            _ => None,
+        });
+    let picked = picked.or_else(|| {
+        (path == "ui.theme").then(|| oats_core::theme::choices("system", &Vec::new(), ""))
+    });
+    if let Some(values) = picked {
+        let def = match key.default {
+            Def::S(s) => s,
+            _ => "",
+        };
+        return values
+            .iter()
+            .map(|v| opt(v, &label(path, v), "", v == def))
+            .collect();
+    }
     if path == "ui.tz" {
         return std::iter::once(opt("", "System zone", "", false))
             .chain(
@@ -370,10 +392,7 @@ mod tests {
         assert_eq!(query(&st), "j");
         press(&mut st, &engine, "escape", Some("back"));
         assert!(open_combo(&st).is_none() && st.edit.is_none());
-        assert_eq!(
-            engine.snapshot().config.ui.theme,
-            oats_core::config::typed::Theme::System
-        );
+        assert_eq!(engine.snapshot().config.ui.theme, "system");
         // An enum with nothing left does nothing on enter; a free-text row writes what was
         // typed, and a rejection keeps it open with the reason.
         open(&mut st, "ui.theme", "system");

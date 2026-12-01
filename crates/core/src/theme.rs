@@ -615,7 +615,10 @@ pub fn from_omarchy(text: &str) -> Result<Def, String> {
     put("line2", mix(bg, fg, 26));
     put("text", fg);
     put("dim", get(&["dark_foreground"]).unwrap_or(mix(fg, bg, 30)));
-    put("faint", get(&["muted", "color8"]).unwrap_or(mix(fg, bg, 50)));
+    put(
+        "faint",
+        get(&["muted", "color8"]).unwrap_or(mix(fg, bg, 50)),
+    );
     put("accent", accent);
     put("accent_ink", bg);
     put(
@@ -637,7 +640,10 @@ pub fn from_omarchy(text: &str) -> Result<Def, String> {
     put("remote_1", orange);
     put("remote_2", cyan);
     put("remote_3", magenta);
-    c.insert("grid".into(), (accent << 8) | if dark { 0x12 } else { 0x0F });
+    c.insert(
+        "grid".into(),
+        (accent << 8) | if dark { 0x12 } else { 0x0F },
+    );
     Ok(Def {
         base: None,
         dark: Some(dark),
@@ -701,12 +707,19 @@ fn load(
             })?;
             let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
             let def = from_omarchy(&text).map_err(|e| format!("{}: {e}", p.display()))?;
-            let base = builtin_theme(if def.dark == Some(false) { "light" } else { "dark" });
+            let base = builtin_theme(if def.dark == Some(false) {
+                "light"
+            } else {
+                "dark"
+            });
             Ok(base.apply(&omarchy_name(&p, env), &def))
         }
         _ => {
             let (label, def) = match ui.themes.get(name) {
-                Some(v) => (name.to_string(), Def::from_value(v).map_err(|e| format!("ui.themes.{name}: {e}"))?),
+                Some(v) => (
+                    name.to_string(),
+                    Def::from_value(v).map_err(|e| format!("ui.themes.{name}: {e}"))?,
+                ),
                 None if is_path(name) => {
                     let p = expand(name, env);
                     let text =
@@ -717,7 +730,11 @@ fn load(
                         .map_or_else(|| name.to_string(), |s| s.to_string_lossy().into_owned());
                     (stem, def)
                 }
-                None => return Err(format!("no theme '{name}' (not built in, not in ui.themes)")),
+                None => {
+                    return Err(format!(
+                        "no theme '{name}' (not built in, not in ui.themes)"
+                    ))
+                }
             };
             let base_name = def.base.clone().unwrap_or_else(|| match def.dark {
                 Some(false) => "light".into(),
@@ -774,15 +791,20 @@ pub fn check(ui: &Ui) -> Result<(), String> {
 }
 
 /// The names the theme picker offers: the built-ins, `omarchy` when an Omarchy theme is active
-/// (or `ui.omarchy_colors` names a file), then the `ui.themes` entries.
-pub fn choices(ui: &Ui) -> Vec<String> {
+/// (or `omarchy_colors`, `ui.omarchy_colors`, names a file), the `ui.themes` entries (`custom`),
+/// and `current` when it is none of those (a theme file).
+pub fn choices<'a>(
+    current: &str,
+    custom: impl IntoIterator<Item = &'a String>,
+    omarchy_colors: &str,
+) -> Vec<String> {
     let mut out: Vec<String> = ["system", "dark", "light"].map(String::from).to_vec();
-    if omarchy_colors(&ui.omarchy_colors).is_some() {
+    if omarchy_colors_in(omarchy_colors, &os_env).is_some() || current == "omarchy" {
         out.push("omarchy".into());
     }
-    out.extend(ui.themes.keys().cloned());
-    if !out.contains(&ui.theme) {
-        out.push(ui.theme.clone());
+    out.extend(custom.into_iter().cloned());
+    if !out.iter().any(|o| o == current) {
+        out.push(current.to_string());
     }
     out
 }
@@ -794,7 +816,10 @@ pub fn stamp(ui: &Ui) -> Vec<(PathBuf, Option<SystemTime>)> {
     stamp_in(ui, &os_env)
 }
 
-pub fn stamp_in(ui: &Ui, env: &dyn Fn(&str) -> Option<String>) -> Vec<(PathBuf, Option<SystemTime>)> {
+pub fn stamp_in(
+    ui: &Ui,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Vec<(PathBuf, Option<SystemTime>)> {
     let mut files = vec![];
     let mut name = Some(ui.theme.clone());
     let mut hops = 0;
@@ -965,7 +990,10 @@ mod tests {
         assert_eq!(t.bg, Theme::light().bg, "unset tokens inherit");
         assert_eq!(t.font_mono, "Iosevka");
         assert_eq!(t.font_sans, "IBM Plex Sans");
-        assert_eq!((t.style.radius, t.style.bezels, t.style.grid), (0, false, false));
+        assert_eq!(
+            (t.style.radius, t.style.bezels, t.style.grid),
+            (0, false, false)
+        );
         assert!(t.style.borders && t.style.shadows);
     }
 
@@ -993,8 +1021,11 @@ mod tests {
     fn a_theme_file_is_read_and_a_missing_one_falls_back() {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("paper.toml");
-        std::fs::write(&p, "mode = \"light\"\ntext = \"#111111\"\n[style]\nborders = false\n")
-            .unwrap();
+        std::fs::write(
+            &p,
+            "mode = \"light\"\ntext = \"#111111\"\n[style]\nborders = false\n",
+        )
+        .unwrap();
         let u = ui(&format!("[ui]\ntheme = {:?}\n", p.to_str().unwrap()));
         let r = resolve_in(&u, true, &no_env);
         assert_eq!(r.error, None);
@@ -1011,7 +1042,8 @@ mod tests {
 
     fn fixture() -> String {
         std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/omarchy/gruvbox/colors.toml"),
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/omarchy/gruvbox/colors.toml"),
         )
         .unwrap()
     }
@@ -1037,7 +1069,10 @@ mod tests {
         assert_eq!(t.you, 0x7DAEA3);
         assert_eq!(t.remote, [0xE78A4E, 0x89B482, 0xD3869B]);
         assert_eq!(t.grid, 0x7DAEA312);
-        assert_eq!(t.font_sans, "IBM Plex Sans", "fonts and style stay the base's");
+        assert_eq!(
+            t.font_sans, "IBM Plex Sans",
+            "fonts and style stay the base's"
+        );
     }
 
     #[test]
@@ -1108,7 +1143,7 @@ mod tests {
     #[test]
     fn choices_list_builtins_and_custom_themes() {
         let u = ui("[ui]\ntheme = \"mine\"\n[ui.themes.mine]\nbase = \"dark\"\n");
-        let c = choices(&u);
+        let c = choices(&u.theme, u.themes.keys(), &u.omarchy_colors);
         assert_eq!(&c[..3], ["system", "dark", "light"]);
         assert!(c.contains(&"mine".to_string()));
     }
@@ -1117,7 +1152,10 @@ mod tests {
     fn cli_text_becomes_typed_style_values() {
         assert_eq!(coerce_leaf("style.radius", &json!("0")), json!(0));
         assert_eq!(coerce_leaf("style.grid", &json!("false")), json!(false));
-        assert_eq!(coerce_leaf("style.density", &json!("compact")), json!("compact"));
+        assert_eq!(
+            coerce_leaf("style.density", &json!("compact")),
+            json!("compact")
+        );
         assert_eq!(coerce_leaf("accent", &json!("#000000")), json!("#000000"));
     }
 }

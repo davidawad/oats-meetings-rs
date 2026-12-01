@@ -29,12 +29,14 @@ pub fn is_table_key(path: &str) -> bool {
 /// The table key `path` lies inside and the rest of the path: `ui.themes.mine.bg` is
 /// (`ui.themes`, `mine.bg`).
 pub fn table_prefix(path: &str) -> Option<(&'static keys::Key, &str)> {
-    KEYS.iter().filter(|k| k.kind == Kind::Themes).find_map(|k| {
-        path.strip_prefix(k.path)
-            .and_then(|r| r.strip_prefix('.'))
-            .filter(|r| !r.is_empty())
-            .map(|r| (k, r))
-    })
+    KEYS.iter()
+        .filter(|k| k.kind == Kind::Themes)
+        .find_map(|k| {
+            path.strip_prefix(k.path)
+                .and_then(|r| r.strip_prefix('.'))
+                .filter(|r| !r.is_empty())
+                .map(|r| (k, r))
+        })
 }
 
 pub fn flatten(v: &Value, prefix: &str, out: &mut Flat) {

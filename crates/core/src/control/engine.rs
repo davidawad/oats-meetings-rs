@@ -1116,7 +1116,9 @@ impl Engine {
         if let Some((_, rest)) = crate::config::resolve::table_prefix(key) {
             let rest = rest.split_once('.').map_or("", |(_, r)| r);
             return Ok(match value {
-                Value::String(s) if rest.is_empty() => serde_json::from_str(s).unwrap_or(value.clone()),
+                Value::String(s) if rest.is_empty() => {
+                    serde_json::from_str(s).unwrap_or(value.clone())
+                }
                 _ => crate::theme::coerce_leaf(rest, value),
             });
         }

@@ -192,16 +192,17 @@ pub fn schema_json() -> String {
 
 /// One `[ui.themes.<name>]` table (`crate::theme::Def`).
 fn theme_schema() -> Value {
-    let colour = |doc: &str| {
-        json!({"type": "string", "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", "description": doc})
-    };
+    let colour = |doc: &str| json!({"type": "string", "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", "description": doc});
     let switch = json!({"type": "boolean"});
     let mut props = Map::new();
     props.insert(
         "base".into(),
         json!({"type": "string", "description": "dark, light, omarchy or another ui.themes name; unset tokens are the base's"}),
     );
-    props.insert("mode".into(), json!({"type": "string", "enum": ["dark", "light"]}));
+    props.insert(
+        "mode".into(),
+        json!({"type": "string", "enum": ["dark", "light"]}),
+    );
     props.insert("font_sans".into(), json!({"type": "string"}));
     props.insert("font_mono".into(), json!({"type": "string"}));
     for (t, doc) in crate::theme::TOKENS {

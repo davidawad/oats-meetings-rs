@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use crate::kit::{self, Kind, Size};
 use crate::model;
 use crate::state::State;
-use crate::theme;
+use crate::theme::{self, Radius, Skin, Stroke};
 use crate::view::MainWindow;
 
 /// The command-source form's text boxes, as `Edit` paths.
@@ -351,13 +351,13 @@ fn checkbox(id: impl Into<SharedString>, on: bool, enabled: bool) -> gpui::State
         .items_center()
         .justify_center()
         .size(px(16.))
-        .rounded(px(4.))
+        .corners(Radius::Small)
         .text_size(px(11.))
-        .text_color(rgb(0xFFFFFF));
+        .text_color(rgb(t.accent_ink));
     let b = if on {
         b.bg(rgb(t.accent)).child("✓")
     } else {
-        b.border(px(1.5)).border_color(rgb(t.faint))
+        b.stroke(Stroke::Box, t.faint)
     };
     if enabled {
         b.cursor_pointer()
@@ -439,7 +439,7 @@ fn source_row(src: &Value, busy: bool, last: bool, cx: &mut Context<MainWindow>)
         .gap(px(4.))
         .px(px(16.))
         .py(px(10.))
-        .when(!last, |d| d.border_b_1().border_color(rgb(t.line)))
+        .when(!last, |d| d.outline_b(t.line))
         .child(
             div()
                 .flex()

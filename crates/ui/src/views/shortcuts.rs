@@ -15,7 +15,7 @@ use crate::kit::{self, Kind, Size};
 use crate::model::{self, BINDINGS};
 use crate::shortcuts::{self, Applied, Keymap};
 use crate::state::{Control, EditKey, Rec, Tab};
-use crate::theme::{self, MONO};
+use crate::theme::{self, Radius, Skin};
 use crate::view::MainWindow;
 use crate::views::{calendar::Cal, notes::Notes, sessions, settings, templates::Templates};
 
@@ -400,9 +400,8 @@ pub fn help(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .max_h(px(620.))
         .overflow_y_scroll()
         .p(px(20.))
-        .rounded(px(12.))
-        .border_1()
-        .border_color(rgb(t.line2))
+        .corners(Radius::Dialog)
+        .outline(t.line2)
         .bg(rgb(t.surface))
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(
@@ -477,7 +476,9 @@ pub fn control(
     } else if keys.is_empty() {
         div().text_color(rgb(t.faint)).child("none")
     } else {
-        div().font_family(MONO).child(shortcuts::shown(keys))
+        div()
+            .font_family(theme::mono())
+            .child(shortcuts::shown(keys))
     };
     let field = kit::field(format!("keys-{command}"), listening)
         .w(px(200.))

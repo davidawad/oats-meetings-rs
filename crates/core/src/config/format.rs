@@ -230,7 +230,8 @@ fn set_in_doc(doc: &mut toml_edit::DocumentMut, key: &str, value: &Value) -> Res
             return Ok(());
         }
         let bad = |e: String| ConfigError::new("type_mismatch", format!("'{key}': {e}"));
-        let tv: toml::Value = serde_json::from_value(value.clone()).map_err(|e| bad(e.to_string()))?;
+        let tv: toml::Value =
+            serde_json::from_value(value.clone()).map_err(|e| bad(e.to_string()))?;
         let text = toml::to_string(&tv).map_err(|e| bad(e.to_string()))?;
         let one: toml_edit::DocumentMut = text.parse().map_err(|e| bad(format!("{e}")))?;
         cur.insert(leaf, Item::Table(unplace(one.as_table())));

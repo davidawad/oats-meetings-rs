@@ -11,7 +11,7 @@ use oats_core::control::engine::Engine;
 use serde_json::{json, Value};
 
 use crate::kit::{self, Kind, Size};
-use crate::theme::{self, MONO};
+use crate::theme::{self, Radius, Skin};
 use crate::view::MainWindow;
 
 /// One model as the view shows it.
@@ -282,7 +282,7 @@ fn action(r: &ModelRow, cx: &mut Context<MainWindow>) -> impl IntoElement {
             .text_size(px(12.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(colour))
-            .child(div().size(px(7.)).rounded_full().bg(rgb(colour)))
+            .child(div().size(px(7.)).corners(Radius::Pill).bg(rgb(colour)))
             .child(label)
     };
     let mut buttons = div().flex().gap(px(6.)).items_center();
@@ -298,12 +298,12 @@ fn action(r: &ModelRow, cx: &mut Context<MainWindow>) -> impl IntoElement {
             div()
                 .h(px(4.))
                 .w(px(150.))
-                .rounded(px(2.))
+                .corners(Radius::Mark)
                 .bg(rgb(t.line))
                 .child(
                     div()
                         .h_full()
-                        .rounded(px(2.))
+                        .corners(Radius::Mark)
                         .w(relative(r.percent.unwrap_or(0) as f32 / 100.))
                         .bg(rgb(t.accent)),
                 ),
@@ -360,7 +360,7 @@ fn num(text: impl Into<SharedString>, w: f32) -> gpui::Div {
         .w(px(w))
         .flex_none()
         .text_right()
-        .font_family(MONO)
+        .font_family(theme::mono())
         .text_size(px(12.))
         .text_color(rgb(t.dim))
         .child(text.into())
@@ -383,8 +383,7 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .h(px(32.))
         .px(px(16.))
         .bg(rgb(t.raised))
-        .border_b_1()
-        .border_color(rgb(t.line))
+        .outline_b(t.line)
         .text_size(px(11.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(t.faint))

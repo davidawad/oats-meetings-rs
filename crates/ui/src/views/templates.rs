@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use crate::kit::{self, Kind, Size};
 use crate::model;
 use crate::state::type_key;
-use crate::theme::{self, MONO};
+use crate::theme::{self, Radius, Skin};
 use crate::view::MainWindow;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -282,11 +282,8 @@ fn prompt_block(prompt: &str) -> gpui::Div {
         .flex()
         .flex_col()
         .p(px(18.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(rgb(t.line))
-        .bg(rgb(t.surface))
-        .font_family(MONO)
+        .bezel(t.surface, t.line, Radius::Card)
+        .font_family(theme::mono())
         .text_size(px(13.))
         .line_height(gpui::relative(1.65))
         .whitespace_normal()
@@ -510,13 +507,12 @@ fn editor(d: Draft, focus: FocusHandle, cx: &mut Context<MainWindow>) -> impl In
                     .px(px(11.))
                     .py(px(6.))
                     .min_h(px(32.))
-                    .rounded(px(7.))
+                    .corners(Radius::Control)
                     .cursor_text()
                     .bg(rgb(th.surface))
-                    .border_1()
-                    .border_color(rgb(if active { th.accent } else { th.line2 }))
+                    .outline(if active { th.accent } else { th.line2 })
                     .whitespace_normal()
-                    .when(mono, |d| d.font_family(MONO).text_size(px(13.)))
+                    .when(mono, |d| d.font_family(theme::mono()).text_size(px(13.)))
                     .children(lines.into_iter().map(|l| {
                         div()
                             .min_h(px(18.))

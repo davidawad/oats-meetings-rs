@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use crate::kit::{self, Kind, Size};
 use crate::model;
 use crate::state::State;
-use crate::theme::{self, MONO};
+use crate::theme::{self, Skin};
 use crate::view::{edit_text, MainWindow};
 
 /// The form's text boxes, as `Edit` paths.
@@ -853,7 +853,7 @@ fn hook_row(w: &MainWindow, h: &Value, last: bool, cx: &mut Context<MainWindow>)
         .gap(px(4.))
         .px(px(16.))
         .py(px(10.))
-        .when(!last, |d| d.border_b_1().border_color(rgb(t.line)))
+        .when(!last, |d| d.outline_b(t.line))
         .child(
             div()
                 .flex()
@@ -931,7 +931,7 @@ fn hook_row(w: &MainWindow, h: &Value, last: bool, cx: &mut Context<MainWindow>)
             if !text.is_empty() {
                 col = col.child(
                     div()
-                        .font_family(MONO)
+                        .font_family(theme::mono())
                         .text_size(px(11.))
                         .text_color(rgb(t.faint))
                         .whitespace_normal()

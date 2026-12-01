@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use crate::kit::{self, Kind, Size};
 use crate::model;
 use crate::state::{type_key, EditKey};
-use crate::theme::{self, MONO};
+use crate::theme::{self, Radius, Skin};
 use crate::view::MainWindow;
 
 /// What the Notes tab shows. Free of GPUI apart from the editor's focus handle.
@@ -255,7 +255,7 @@ fn text_block(text: &str, cursor: bool) -> gpui::Div {
         .children(lines.into_iter().map(move |l| {
             let line = div().w_full().min_h(px(22.)).whitespace_normal();
             if cursor {
-                return line.font_family(MONO).text_size(px(13.)).child(l);
+                return line.font_family(theme::mono()).text_size(px(13.)).child(l);
             }
             if let Some(h) = l.strip_prefix("## ").or_else(|| l.strip_prefix("# ")) {
                 return line
@@ -364,9 +364,8 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
             div()
                 .id("notes-editor")
                 .p(px(12.))
-                .rounded(px(7.))
-                .border_1()
-                .border_color(rgb(th.accent))
+                .corners(Radius::Control)
+                .outline(th.accent)
                 .cursor_text()
                 .track_focus(&focus)
                 .on_click(cx.listener(move |_, _, window, cx| f.focus(window, cx)))
@@ -420,10 +419,7 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .overflow_y_scroll()
         .px(px(34.))
         .py(px(26.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(rgb(th.line))
-        .bg(rgb(th.surface))
+        .bezel(th.surface, th.line, Radius::Card)
         .when(session.is_some(), |d| {
             d.child(
                 div()
@@ -451,7 +447,7 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
             .gap(px(9.))
             .px(px(8.))
             .py(px(7.))
-            .rounded(px(7.))
+            .corners(Radius::Control)
             .text_size(px(13.))
             .cursor_pointer()
             .when(on, |d| d.bg(rgb(th.accent_soft)))

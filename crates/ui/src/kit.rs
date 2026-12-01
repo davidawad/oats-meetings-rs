@@ -9,7 +9,7 @@ use gpui::{
     Svg,
 };
 
-use crate::theme::{self, MONO};
+use crate::theme::{self, Radius, Skin, Stroke};
 
 /// A button's place in the hierarchy: one `Primary` per screen; `Rec` starts / stops recording.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,12 +53,12 @@ pub fn button_with(
         Kind::Primary => (t.accent, t.accent, t.accent_ink),
         Kind::Secondary => (t.surface, t.line2, t.text),
         Kind::Danger => (t.surface, t.err, t.err),
-        Kind::Rec => (t.rec, t.rec, 0xFFFFFF),
+        Kind::Rec => (t.rec, t.rec, t.on_rec),
     };
     let (h, pad, text, radius) = match size {
-        Size::Sm => (26., 10., 12., 7.),
-        Size::Md => (32., 14., 13., 7.),
-        Size::Big => (44., 20., 14., 9.),
+        Size::Sm => (26., 10., 12., Radius::Control),
+        Size::Md => (32., 14., 13., Radius::Control),
+        Size::Big => (44., 20., 14., Radius::Menu),
     };
     let b = div()
         .id(id.into())
@@ -69,9 +69,8 @@ pub fn button_with(
         .items_center()
         .justify_center()
         .gap(px(7.))
-        .rounded(px(radius))
-        .border_1()
-        .border_color(rgb(border))
+        .corners(radius)
+        .outline(border)
         .bg(rgb(bg))
         .text_color(rgb(fg))
         .text_size(px(text))
@@ -125,10 +124,7 @@ pub fn panel() -> Div {
     div()
         .flex()
         .flex_col()
-        .rounded(px(10.))
-        .border_1()
-        .border_color(rgb(t.line))
-        .bg(rgb(t.surface))
+        .bezel(t.surface, t.line, Radius::Card)
         .overflow_hidden()
 }
 
@@ -142,8 +138,7 @@ pub fn row(id: impl Into<SharedString>, selected: bool) -> Stateful<Div> {
         .items_center()
         .gap(px(14.))
         .px(px(16.))
-        .border_b_1()
-        .border_color(rgb(t.line))
+        .outline_b(t.line)
         .cursor_pointer();
     if selected {
         r.relative().bg(rgb(t.accent_soft)).child(
@@ -188,7 +183,7 @@ pub fn tag(label: impl Into<SharedString>, accent: bool) -> Div {
         .items_center()
         .h(px(20.))
         .px(px(8.))
-        .rounded(px(10.))
+        .corners(Radius::Pill)
         .bg(rgb(bg))
         .text_color(rgb(fg))
         .text_size(px(11.))
@@ -206,7 +201,7 @@ pub fn toggle(id: impl Into<SharedString>, on: bool) -> Stateful<Div> {
         .flex_none()
         .w(px(38.))
         .h(px(22.))
-        .rounded_full()
+        .corners(Radius::Pill)
         .cursor_pointer()
         .bg(rgb(if on { t.accent } else { t.toggle_off }))
         .child(
@@ -215,8 +210,8 @@ pub fn toggle(id: impl Into<SharedString>, on: bool) -> Stateful<Div> {
                 .top(px(3.))
                 .left(px(if on { 19. } else { 3. }))
                 .size(px(16.))
-                .rounded_full()
-                .bg(rgb(0xFFFFFF)),
+                .corners(Radius::Pill)
+                .bg(rgb(t.knob)),
         )
 }
 
@@ -235,9 +230,8 @@ pub fn banner(error: bool, lead: impl Into<SharedString>, rest: impl Into<Shared
         .gap(px(12.))
         .px(px(14.))
         .py(px(10.))
-        .rounded(px(9.))
-        .border_l(px(4.))
-        .border_color(rgb(bar))
+        .corners(Radius::Menu)
+        .stroke_l(Stroke::Callout, bar)
         .bg(rgb(bg))
         .text_color(rgb(t.text))
         .text_size(px(13.))
@@ -292,9 +286,8 @@ pub fn field(id: impl Into<SharedString>, focus: bool) -> Stateful<Div> {
         .min_w_0()
         .overflow_hidden()
         .whitespace_nowrap()
-        .rounded(px(7.))
-        .border_1()
-        .border_color(rgb(if focus { t.accent } else { t.line2 }))
+        .corners(Radius::Control)
+        .outline(if focus { t.accent } else { t.line2 })
         .bg(rgb(t.surface))
         .cursor_text()
 }
@@ -316,9 +309,8 @@ pub fn dropdown(
         .items_center()
         .justify_between()
         .gap(px(12.))
-        .rounded(px(7.))
-        .border_1()
-        .border_color(rgb(if open { t.accent } else { t.line2 }))
+        .corners(Radius::Control)
+        .outline(if open { t.accent } else { t.line2 })
         .bg(rgb(t.bg))
         .text_size(px(13.))
         .cursor_pointer()
@@ -334,17 +326,10 @@ pub fn menu() -> Div {
         .flex_col()
         .min_w(px(220.))
         .p(px(4.))
-        .rounded(px(9.))
-        .border_1()
-        .border_color(rgb(t.line2))
+        .corners(Radius::Menu)
+        .outline(t.line2)
         .bg(rgb(t.raised))
-        .shadow(vec![gpui::BoxShadow {
-            color: gpui::hsla(0., 0., 0., 0.35),
-            offset: gpui::point(px(0.), px(12.)),
-            blur_radius: px(32.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        .shade()
 }
 
 pub fn menu_item(
@@ -360,7 +345,7 @@ pub fn menu_item(
         .gap(px(12.))
         .px(px(10.))
         .py(px(7.))
-        .rounded(px(6.))
+        .corners(Radius::Item)
         .text_size(px(13.))
         .cursor_pointer()
         .hover(move |s| s.bg(rgb(t.accent_soft)))
@@ -418,7 +403,7 @@ pub fn combo_item(
 
 /// Mono text (clock, timestamps, ids, numbers).
 pub fn mono(text: impl Into<SharedString>) -> Div {
-    div().font_family(MONO).child(text.into())
+    div().font_family(theme::mono()).child(text.into())
 }
 
 /// `n` and the noun, plural unless `n` is 1: `1 line`, `2 lines`, `0 lines`.
@@ -442,11 +427,11 @@ pub fn ellipsis(text: impl Into<SharedString>) -> Div {
 /// A radio dot: a 4px accent ring when on, a faint outline when off.
 pub fn radio(on: bool) -> Div {
     let t = theme::current();
-    let r = div().size(px(14.)).flex_none().rounded_full();
+    let r = div().size(px(14.)).flex_none().corners(Radius::Pill);
     if on {
-        r.border(px(4.)).border_color(rgb(t.accent))
+        r.stroke(Stroke::Ring, t.accent)
     } else {
-        r.border(px(1.5)).border_color(rgb(t.faint))
+        r.stroke(Stroke::Box, t.faint)
     }
 }
 
@@ -456,13 +441,13 @@ pub fn meter(level: f32) -> Div {
     div()
         .h(px(5.))
         .flex_1()
-        .rounded_full()
+        .corners(Radius::Pill)
         .bg(rgb(t.line))
         .overflow_hidden()
         .child(
             div()
                 .h_full()
-                .rounded_full()
+                .corners(Radius::Pill)
                 .w(relative(level.clamp(0., 1.)))
                 .bg(rgb(t.ok)),
         )

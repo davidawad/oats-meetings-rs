@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use std::time::Instant;
+use std::path::PathBuf;
+use std::time::{Instant, SystemTime};
 
 use gpui::{
     canvas, div, fill, prelude::*, px, relative, rgb, rgba, Bounds, Context, Entity, FocusHandle,
@@ -21,17 +22,24 @@ use serde_json::json;
 use crate::kit::{self, Icon, Kind, Size};
 use crate::meters::{self, Gauge, Meters, Reading, Slot, Slots};
 use crate::state::{fmt_clock, AfterStop, Control, Controls, Dot, Edit, Line, Rec, State, Tab};
-use crate::theme::{self, Theme, MONO, SANS};
+use crate::theme::{self, Radius, Skin, Stroke, Theme};
 use crate::views;
-
-/// The model name uses the shared emphasis weight until dot-4uzgol.126 provides a theme token.
-fn model_name_weight() -> FontWeight {
-    FontWeight::SEMIBOLD
-}
 
 /// The Settings rows the status line's device links open (dot-4uzgol.127).
 pub(crate) const MIC_DEVICE: &str = "audio.mic.device";
 pub(crate) const SYSTEM_DEVICE: &str = "audio.system.device";
+
+/// What a theme is resolved from: the `ui` theme keys, the OS appearance and the theme files'
+/// times.
+#[derive(Debug, Clone, PartialEq)]
+struct ThemeKey {
+    theme: String,
+    themes: BTreeMap<String, serde_json::Value>,
+    style: oats_core::config::typed::UiStyle,
+    omarchy: String,
+    dark: bool,
+    stamp: Vec<(PathBuf, Option<SystemTime>)>,
+}
 
 /// An open text input's buffer: highlighted while ctrl/cmd+a has it all selected, else with a caret.
 pub(crate) fn edit_text(e: &Edit) -> gpui::Div {
@@ -78,8 +86,16 @@ pub struct MainWindow {
     pub(crate) rec_warning: Option<String>,
     /// The open settings combobox's option list (`crate::combo`), kept on the highlighted one.
     pub(crate) combo_scroll: ScrollHandle,
-    /// The palette of the last frame (`ui.theme`, else the OS appearance).
+    /// The theme of the last frame (`ui.theme`, `ui.themes`, `ui.style`, the OS appearance).
     pub(crate) theme: Theme,
+    /// What `theme` was resolved from: a frame resolves it again only when this changes.
+    theme_key: Option<ThemeKey>,
+    /// Why the chosen theme fell back to a built-in (a missing file, no Omarchy theme), if it did.
+    pub(crate) theme_error: Option<String>,
+    /// The chosen theme's files with their times (`oats_core::theme::stamp`), polled every
+    /// `ui.theme_poll`: an Omarchy theme switch or a theme file edit re-themes the window live.
+    theme_stamp: Vec<(PathBuf, Option<SystemTime>)>,
+    theme_watch: Option<gpui::Task<()>>,
     appearance: Option<Subscription>,
     /// How many times this view rendered: `ui-state` reports it, so a frozen frame shows up as a
     /// count that stops moving while the state changes (dot-4uzgol.79).
@@ -199,7 +215,11 @@ impl MainWindow {
             monitor_error: None,
             rec_warning: None,
             combo_scroll: ScrollHandle::new(),
-            theme: Theme::DARK,
+            theme: Theme::dark(),
+            theme_key: None,
+            theme_error: None,
+            theme_stamp: Vec::new(),
+            theme_watch: None,
             appearance: None,
             frames: 0,
             keys: views::shortcuts::Keys::default(),
@@ -388,8 +408,8 @@ impl MainWindow {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let glyph = match c {
-            Control::Start => Some(div().size(px(10.)).rounded_full()),
-            Control::Stop => Some(div().size(px(10.)).rounded(px(2.))),
+            Control::Start => Some(div().size(px(10.)).corners(Radius::Pill)),
+            Control::Stop => Some(div().size(px(10.)).corners(Radius::Mark)),
             Control::Pause => None,
         };
         let b = kit::button_with(id, glyph, label, kind, Size::Big, on)
@@ -501,10 +521,11 @@ impl MainWindow {
             .mx(px(28.))
             .px(px(18.))
             .py(px(14.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(rgb(if recording { t.rec_line } else { t.line }))
-            .bg(rgb(if recording { t.rec_soft } else { t.surface }))
+            .bezel(
+                if recording { t.rec_soft } else { t.surface },
+                if recording { t.rec_line } else { t.line },
+                Radius::Dialog,
+            )
             .child(
                 div()
                     .id("rec-badge")
@@ -513,7 +534,13 @@ impl MainWindow {
                     .items_center()
                     .gap(px(10.))
                     .min_w(px(150.))
-                    .child(div().size(px(14.)).flex_none().rounded_full().bg(rgb(lamp)))
+                    .child(
+                        div()
+                            .size(px(14.))
+                            .flex_none()
+                            .corners(Radius::Pill)
+                            .bg(rgb(lamp)),
+                    )
                     .child(
                         div()
                             .text_size(px(15.))
@@ -580,7 +607,7 @@ impl MainWindow {
                 .flex_none()
                 .items_center()
                 .gap(px(10.))
-                .rounded(px(7.))
+                .corners(Radius::Control)
                 .cursor_pointer()
                 .text_color(rgb(fg))
                 .font_weight(FontWeight::MEDIUM)
@@ -592,7 +619,7 @@ impl MainWindow {
                             .top(px(7.))
                             .bottom(px(7.))
                             .w(px(3.))
-                            .rounded_r(px(3.))
+                            .corners_r(Radius::Mark)
                             .bg(rgb(t.accent)),
                     )
                 })
@@ -607,7 +634,7 @@ impl MainWindow {
                             .id("live-dot")
                             .ml_auto()
                             .size(px(8.))
-                            .rounded_full()
+                            .corners(Radius::Pill)
                             .bg(rgb(match dot {
                                 Dot::Rec => t.rec,
                                 Dot::Paused => t.pause,
@@ -625,15 +652,14 @@ impl MainWindow {
             .px(px(10.))
             .py(px(14.))
             .bg(rgb(t.side))
-            .border_r_1()
-            .border_color(rgb(t.line))
+            .outline_r(t.line)
             .child(
                 div()
                     .flex()
                     .px(px(10.))
                     .pt(px(2.))
                     .pb(px(14.))
-                    .font_family(MONO)
+                    .font_family(theme::mono())
                     .text_size(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("oats")
@@ -698,7 +724,7 @@ impl MainWindow {
                 .w_full()
                 .px(px(12.))
                 .py(px(7.))
-                .rounded(px(8.))
+                .corners(Radius::Row)
                 .child(
                     kit::mono(ts)
                         .w(px(48.))
@@ -716,7 +742,7 @@ impl MainWindow {
                         .items_center()
                         .gap(px(7.))
                         .pt(px(4.))
-                        .font_family(MONO)
+                        .font_family(theme::mono())
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(c))
@@ -726,7 +752,7 @@ impl MainWindow {
                                 .w(px(3.))
                                 .h(px(14.))
                                 .flex_none()
-                                .rounded(px(2.))
+                                .corners(Radius::Mark)
                                 .bg(rgb(c)),
                         )
                         .child(
@@ -897,7 +923,7 @@ impl MainWindow {
             .items_center()
             .min_w_0()
             .gap(px(6.))
-            .font_family(MONO)
+            .font_family(theme::mono())
             .ml_auto()
             .debug_selector(|| "status-devices".into());
         let devices = self.devices();
@@ -963,10 +989,9 @@ impl MainWindow {
         let n = self.inputs();
         let mut head = kit::head("Live").child(div().flex_1());
         if let Some((name, _)) = &self.state.model {
-            // dot-4uzgol.131; use the theme emphasis token once dot-4uzgol.126 lands.
             head = head.child(
                 kit::tag(name.clone(), true)
-                    .font_weight(model_name_weight())
+                    .font_weight(theme::emphasis())
                     .debug_selector(|| "live-model-name".into()),
             );
         }
@@ -1109,8 +1134,7 @@ impl MainWindow {
             .items_center()
             .gap(px(18.))
             .px(px(28.))
-            .border_t_1()
-            .border_color(rgb(t.line))
+            .outline_t(t.line)
             .bg(rgb(t.side))
             .text_size(px(12.))
             .text_color(rgb(t.dim))
@@ -1125,11 +1149,11 @@ impl MainWindow {
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .text_ellipsis()
-                    .font_family(MONO)
+                    .font_family(theme::mono())
                     .debug_selector(|| "status-model".into())
                     .child(
                         div()
-                            .font_weight(model_name_weight())
+                            .font_weight(theme::emphasis())
                             .debug_selector(|| "status-model-name".into())
                             .child(name.clone()),
                     );
@@ -1178,38 +1202,47 @@ impl MainWindow {
             .child(meter("Remote", Slot::StatusSystem))
     }
 
-    /// The blueprint grid behind the content: 1px lines every 24px in the grid colour.
-    fn grid(&self) -> impl IntoElement {
+    /// The blueprint grid behind the content: 1px lines every 24px in the grid colour, when the
+    /// theme's grid is on.
+    fn grid(&self) -> Option<impl IntoElement> {
         let colour = self.theme.grid;
-        canvas(
-            |_, _, _| (),
-            move |b: Bounds<gpui::Pixels>, _, window, _| {
-                let step = px(24.);
-                let mut x = b.origin.x;
-                while x < b.origin.x + b.size.width {
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            gpui::point(x, b.origin.y),
-                            gpui::size(px(1.), b.size.height),
-                        ),
-                        rgba(colour),
-                    ));
-                    x += step;
-                }
-                let mut y = b.origin.y;
-                while y < b.origin.y + b.size.height {
-                    window.paint_quad(fill(
-                        Bounds::new(gpui::point(b.origin.x, y), gpui::size(b.size.width, px(1.))),
-                        rgba(colour),
-                    ));
-                    y += step;
-                }
-            },
+        if !self.theme.style.grid {
+            return None;
+        }
+        Some(
+            canvas(
+                |_, _, _| (),
+                move |b: Bounds<gpui::Pixels>, _, window, _| {
+                    let step = px(24.);
+                    let mut x = b.origin.x;
+                    while x < b.origin.x + b.size.width {
+                        window.paint_quad(fill(
+                            Bounds::new(
+                                gpui::point(x, b.origin.y),
+                                gpui::size(px(1.), b.size.height),
+                            ),
+                            rgba(colour),
+                        ));
+                        x += step;
+                    }
+                    let mut y = b.origin.y;
+                    while y < b.origin.y + b.size.height {
+                        window.paint_quad(fill(
+                            Bounds::new(
+                                gpui::point(b.origin.x, y),
+                                gpui::size(b.size.width, px(1.)),
+                            ),
+                            rgba(colour),
+                        ));
+                        y += step;
+                    }
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
         )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
     }
 }
 
@@ -1281,12 +1314,7 @@ impl MainWindow {
             .flex_col()
             .size_full()
             // The recording edge; transparent while idle so the layout does not jump.
-            .border_t(px(3.))
-            .border_color(if recording {
-                rgb(t.rec).into()
-            } else {
-                gpui::transparent_black()
-            })
+            .stroke_t(Stroke::Edge, recording.then_some(t.rec))
             .child(
                 div().flex().flex_1().min_h_0().child(self.rail(cx)).child(
                     div()
@@ -1295,7 +1323,7 @@ impl MainWindow {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .child(self.grid())
+                        .children(self.grid())
                         .children(banner)
                         .child(body)
                         .child(self.transcription_bars())
@@ -1305,13 +1333,64 @@ impl MainWindow {
     }
 }
 
+impl MainWindow {
+    /// Resolve the theme when what it comes from changed, install it for this frame, and start
+    /// the poll that re-themes the window when the theme's files change.
+    fn sync_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let snap = self.engine.snapshot();
+        let ui = &snap.config.ui;
+        let key = ThemeKey {
+            theme: ui.theme.clone(),
+            themes: ui.themes.clone(),
+            style: ui.style.clone(),
+            omarchy: ui.omarchy_colors.clone(),
+            dark: theme::os_dark(window.appearance()),
+            stamp: self.theme_stamp.clone(),
+        };
+        if self.theme_key.as_ref() != Some(&key) {
+            let (t, error) = theme::resolve(ui, window.appearance(), cx);
+            if let Some(e) = error
+                .as_ref()
+                .filter(|e| self.theme_error.as_ref() != Some(*e))
+            {
+                oats_core::elog!("oats-meetings-rs: theme: {e}");
+            }
+            self.theme = t;
+            self.theme_error = error;
+            self.theme_key = Some(key);
+        }
+        theme::set(self.theme);
+        if self.theme_watch.is_none() {
+            self.theme_watch = Some(cx.spawn(async move |this, cx| loop {
+                // ui.theme_poll is read each round, so a reload changes the cadence at once.
+                let Ok(every) = this.update(cx, |v, _| {
+                    v.engine.snapshot().config.ui.theme_poll.as_duration()
+                }) else {
+                    break;
+                };
+                cx.background_executor().timer(every).await;
+                if this.update(cx, |v, cx| v.poll_theme(cx)).is_err() {
+                    break;
+                }
+            }));
+        }
+    }
+
+    /// Look at the theme's files; a change notifies the window, whose next frame re-themes.
+    fn poll_theme(&mut self, cx: &mut Context<Self>) {
+        let stamp = oats_core::theme::stamp(&self.engine.snapshot().config.ui);
+        if stamp != self.theme_stamp {
+            self.theme_stamp = stamp;
+            cx.notify();
+        }
+    }
+}
+
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.frames += 1;
         window.set_window_title("Oats");
-        let pref = self.engine.snapshot().config.ui.theme;
-        self.theme = Theme::resolve(pref, window.appearance());
-        theme::set(self.theme);
+        self.sync_theme(window, cx);
         if self.appearance.is_none() {
             self.appearance = Some(cx.observe_window_appearance(window, |_, _, cx| cx.notify()));
         }
@@ -1370,8 +1449,8 @@ impl Render for MainWindow {
             .size_full()
             .bg(rgb(t.bg))
             .text_color(rgb(t.text))
-            .font_family(SANS)
-            .text_size(px(14.))
+            .font_family(t.font_sans)
+            .text_size(theme::text_size(&t))
             .track_focus(&focus)
             // After a focused editor (Notes, a template, a calendar field) had the key: a Rebind
             // listening, the open text box, else a bare shortcut (views::shortcuts).
@@ -1705,6 +1784,114 @@ mod tests {
         render_each_tab(&[("ui.theme", json!("light"))]);
     }
 
+    /// dot-4uzgol.126: a custom theme with square corners, no bezels and no grid, and the Omarchy
+    /// gruvbox fixture, render every tab.
+    #[test]
+    fn main_window_renders_every_tab_in_a_custom_and_an_omarchy_theme() {
+        render_each_tab(&[
+            ("ui.theme", json!("flat")),
+            (
+                "ui.themes",
+                json!({"flat": {"base": "light", "accent": "#C0392B", "font_sans": "No Such Font",
+                       "style": {"radius": 0, "bezels": false, "grid": false, "borders": false,
+                                 "shadows": false, "density": "compact"}}}),
+            ),
+        ]);
+        render_each_tab(&[
+            ("ui.theme", json!("omarchy")),
+            ("ui.omarchy_colors", json!(omarchy_fixture())),
+        ]);
+    }
+
+    fn omarchy_fixture() -> String {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../core/tests/fixtures/omarchy/gruvbox/colors.toml")
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[test]
+    fn a_custom_theme_reaches_the_frame_and_a_missing_font_falls_back_to_plex() {
+        let (engine, _d) = testutil::engine(&[
+            ("ui.theme", json!("flat")),
+            (
+                "ui.themes",
+                json!({"flat": {"base": "dark", "font_mono": "No Such Mono",
+                       "style": {"radius": 0, "bezels": false, "grid": false}}}),
+            ),
+        ]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        cx.run_until_parked();
+        view.update(cx, |v, cx| {
+            let d = v.dump(cx);
+            assert_eq!(d["theme"], "flat");
+            assert_eq!(d["theme_mode"], "dark");
+            assert_eq!(d["style"]["radius"], 0);
+            assert_eq!(d["style"]["bezels"], false);
+            assert_eq!(d["style"]["grid"], false);
+            assert_eq!(
+                d["style"]["font_mono"],
+                theme::MONO,
+                "not installed: bundled Plex"
+            );
+            assert_eq!(theme::current().style.radius, 0);
+        });
+    }
+
+    #[test]
+    fn omarchy_maps_the_fixture_and_a_theme_file_edit_re_themes_live() {
+        let (engine, d) = testutil::engine(&[
+            ("ui.theme", json!("omarchy")),
+            ("ui.omarchy_colors", json!(omarchy_fixture())),
+        ]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        cx.run_until_parked();
+        view.update(cx, |v, cx| {
+            let d = v.dump(cx);
+            assert_eq!(d["theme"], "gruvbox", "{d}");
+            assert_eq!(d["theme_error"], serde_json::Value::Null);
+            assert_eq!(v.theme.bg, 0x282828);
+            assert_eq!(v.theme.accent, 0x7DAEA3);
+        });
+        // A theme file: edited on disk, the poll re-themes the window without a config change.
+        let file = d.path().join("paper.toml");
+        std::fs::write(&file, "mode = \"light\"\nbg = \"#FFFFFF\"\n").unwrap();
+        engine
+            .set("ui.theme", &json!(file.to_str().unwrap()), "test")
+            .unwrap();
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        view.update(cx, |v, cx| {
+            assert_eq!(v.theme.name, "paper");
+            assert_eq!(v.theme.bg, 0xFFFFFF);
+            v.poll_theme(cx);
+        });
+        cx.run_until_parked();
+        std::fs::write(&file, "mode = \"light\"\nbg = \"#EEEEEE\"\n").unwrap();
+        let later = SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        view.update(cx, |v, cx| v.poll_theme(cx));
+        cx.run_until_parked();
+        view.read_with(cx, |v, _| assert_eq!(v.theme.bg, 0xEEEEEE));
+        // Removed: the OS built-in, and the dump says why.
+        std::fs::remove_file(&file).unwrap();
+        view.update(cx, |v, cx| v.poll_theme(cx));
+        cx.run_until_parked();
+        view.update(cx, |v, cx| {
+            assert!(v.dump(cx)["theme_error"]
+                .as_str()
+                .unwrap()
+                .contains("paper.toml"));
+        });
+    }
+
     #[test]
     fn ui_theme_picks_the_palette_and_the_dump_reports_it() {
         let (engine, _d) = testutil::engine(&[("ui.theme", json!("light"))]);
@@ -1712,7 +1899,7 @@ mod tests {
         let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
         cx.run_until_parked();
         view.update(cx, |v, cx| {
-            assert_eq!(v.theme, Theme::LIGHT);
+            assert_eq!(v.theme, Theme::light());
             assert_eq!(v.dump(cx)["theme"], "light");
             v.state.act(
                 &v.engine,
@@ -1778,7 +1965,7 @@ mod tests {
 
     #[test]
     fn live_model_name_uses_emphasis_weight_in_header_and_footer() {
-        assert_eq!(model_name_weight(), FontWeight::SEMIBOLD);
+        assert_eq!(theme::emphasis(), FontWeight::SEMIBOLD);
         let (engine, _d) = testutil::engine(&[]);
         let selected = views::models::load(&engine)
             .rows

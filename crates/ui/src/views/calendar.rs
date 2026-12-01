@@ -23,7 +23,7 @@ use oats_core::control::engine::Engine;
 use crate::kit::{self, Kind, Size};
 use crate::model;
 use crate::state::type_key;
-use crate::theme;
+use crate::theme::{self, Radius, Skin, Stroke};
 use crate::view::MainWindow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -644,7 +644,7 @@ fn feed_row(f: &FeedRow, busy: bool, last: bool, cx: &mut Context<MainWindow>) -
         .gap(px(4.))
         .px(px(14.))
         .py(px(10.))
-        .when(!last, |d| d.border_b_1().border_color(rgb(th.line)))
+        .when(!last, |d| d.outline_b(th.line))
         .child(
             div()
                 .flex()
@@ -795,8 +795,7 @@ fn grid(cal: &Cal, cx: &mut Context<MainWindow>) -> impl IntoElement {
         .flex()
         .flex_none()
         .bg(rgb(th.raised))
-        .border_b_1()
-        .border_color(rgb(th.line))
+        .outline_b(th.line)
         .children(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(|d| {
             div()
                 .flex_1()
@@ -809,113 +808,115 @@ fn grid(cal: &Cal, cx: &mut Context<MainWindow>) -> impl IntoElement {
         }));
     let mut table = kit::panel().flex_none().child(head);
     for week in weeks(grid_start(from), to) {
-        let row = div()
-            .flex()
-            .flex_none()
-            .border_b_1()
-            .border_color(rgb(th.line))
-            .children(week.iter().enumerate().map(|(i, day)| {
-                let key = day.format("%Y-%m-%d").to_string();
-                let is_today = *day == today;
-                let outside = *day < from || *day > to;
-                let events = cal
-                    .meetings
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, m)| m.day == key)
-                    .map(|(idx, m)| {
-                        let what = if m.summary.is_empty() {
-                            "(no title)".to_string()
-                        } else {
-                            m.summary.clone()
-                        };
-                        let label = if m.time.is_empty() {
-                            what
-                        } else {
-                            format!("{} {what}", m.time)
-                        };
-                        let mut tip = vec![m.feed.clone()];
-                        if !m.time.is_empty() {
-                            tip.push(time_label(m));
-                        }
-                        if !m.location.is_empty() {
-                            tip.push(m.location.clone());
-                        }
-                        if !m.duration.is_empty() {
-                            tip.push(format!("Duration: {}", m.duration));
-                        }
-                        let recorded = m.feed == "recorded";
-                        let selected = cal.selected == Some(idx);
-                        div()
-                            .id(format!(
-                                "meeting-{}-{}-{}-{}",
-                                m.feed, m.day, m.time, m.summary
-                            ))
-                            .tooltip(move |_, cx| {
-                                cx.new(|_| MeetingTooltip(tip.join(" · "))).into()
-                            })
-                            .mt(px(4.))
-                            .px(px(6.))
-                            .py(px(2.))
-                            .rounded(px(4.))
-                            .border_l(px(3.))
-                            .border_color(rgb(if recorded {
-                                th.line
-                            } else if m.time.is_empty() {
-                                th.remote[0]
+        let row =
+            div()
+                .flex()
+                .flex_none()
+                .outline_b(th.line)
+                .children(week.iter().enumerate().map(|(i, day)| {
+                    let key = day.format("%Y-%m-%d").to_string();
+                    let is_today = *day == today;
+                    let outside = *day < from || *day > to;
+                    let events = cal
+                        .meetings
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, m)| m.day == key)
+                        .map(|(idx, m)| {
+                            let what = if m.summary.is_empty() {
+                                "(no title)".to_string()
                             } else {
-                                th.accent
-                            }))
-                            .bg(rgb(if selected {
-                                th.accent_soft
-                            } else if recorded {
-                                th.raised
-                            } else if m.time.is_empty() {
-                                th.warn_soft
+                                m.summary.clone()
+                            };
+                            let label = if m.time.is_empty() {
+                                what
                             } else {
-                                th.accent_soft
-                            }))
-                            .text_size(px(11.))
-                            .text_color(rgb(th.text))
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(label)
-                            .on_click(cx.listener(move |w, _, _, cx| {
-                                select(w, idx, cx);
-                                cx.notify();
-                            }))
-                    });
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h(px(104.))
-                    .p(px(6.))
-                    .when(i < 6, |d| d.border_r_1().border_color(rgb(th.line)))
-                    .when(is_today, |d| d.bg(rgb(th.accent_soft)))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .font_weight(if is_today {
-                                FontWeight::BOLD
-                            } else {
-                                FontWeight::NORMAL
-                            })
-                            .text_color(rgb(if is_today {
-                                th.accent
-                            } else if outside {
-                                th.line2
-                            } else {
-                                th.faint
-                            }))
-                            .child(if day.day() == 1 {
-                                day.format("%b %-d").to_string()
-                            } else {
-                                day.day().to_string()
-                            }),
-                    )
-                    .children(events)
-            }));
+                                format!("{} {what}", m.time)
+                            };
+                            let mut tip = vec![m.feed.clone()];
+                            if !m.time.is_empty() {
+                                tip.push(time_label(m));
+                            }
+                            if !m.location.is_empty() {
+                                tip.push(m.location.clone());
+                            }
+                            if !m.duration.is_empty() {
+                                tip.push(format!("Duration: {}", m.duration));
+                            }
+                            let recorded = m.feed == "recorded";
+                            let selected = cal.selected == Some(idx);
+                            div()
+                                .id(format!(
+                                    "meeting-{}-{}-{}-{}",
+                                    m.feed, m.day, m.time, m.summary
+                                ))
+                                .tooltip(move |_, cx| {
+                                    cx.new(|_| MeetingTooltip(tip.join(" · "))).into()
+                                })
+                                .mt(px(4.))
+                                .px(px(6.))
+                                .py(px(2.))
+                                .corners(Radius::Small)
+                                .stroke_l(
+                                    Stroke::Bar,
+                                    if recorded {
+                                        th.line
+                                    } else if m.time.is_empty() {
+                                        th.remote[0]
+                                    } else {
+                                        th.accent
+                                    },
+                                )
+                                .bg(rgb(if selected {
+                                    th.accent_soft
+                                } else if recorded {
+                                    th.raised
+                                } else if m.time.is_empty() {
+                                    th.warn_soft
+                                } else {
+                                    th.accent_soft
+                                }))
+                                .text_size(px(11.))
+                                .text_color(rgb(th.text))
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .child(label)
+                                .on_click(cx.listener(move |w, _, _, cx| {
+                                    select(w, idx, cx);
+                                    cx.notify();
+                                }))
+                        });
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h(px(104.))
+                        .p(px(6.))
+                        .when(i < 6, |d| d.outline_r(th.line))
+                        .when(is_today, |d| d.bg(rgb(th.accent_soft)))
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .font_weight(if is_today {
+                                    FontWeight::BOLD
+                                } else {
+                                    FontWeight::NORMAL
+                                })
+                                .text_color(rgb(if is_today {
+                                    th.accent
+                                } else if outside {
+                                    th.line2
+                                } else {
+                                    th.faint
+                                }))
+                                .child(if day.day() == 1 {
+                                    day.format("%b %-d").to_string()
+                                } else {
+                                    day.day().to_string()
+                                }),
+                        )
+                        .children(events)
+                }));
         table = table.child(row);
     }
     col = col.child(table);

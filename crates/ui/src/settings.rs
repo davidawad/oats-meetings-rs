@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 pub enum Widget {
     Toggle(bool),
     Choice {
-        options: Vec<&'static str>,
+        options: Vec<String>,
         current: String,
     },
     Text(String),
@@ -59,7 +59,7 @@ fn widget(kind: Kind, value: Option<&Value>) -> Widget {
     match kind {
         Kind::Bool => Widget::Toggle(matches!(value, Some(Value::Bool(true)))),
         Kind::Enum(opts) => Widget::Choice {
-            options: opts.to_vec(),
+            options: opts.iter().map(|o| (*o).to_string()).collect(),
             current: value
                 .and_then(Value::as_str)
                 .unwrap_or_default()
@@ -84,8 +84,8 @@ fn widget(kind: Kind, value: Option<&Value>) -> Widget {
             min_ms,
             max_ms,
         },
-        // Edited in the Hooks panel (`views::hooks`), never as a row.
-        Kind::Hooks => Widget::Text(String::new()),
+        // Edited in the Hooks panel (`views::hooks`), never as a row; `ui.themes` in the file.
+        Kind::Hooks | Kind::Themes => Widget::Text(String::new()),
         Kind::Keys => Widget::Keys(
             shortcut::parse_list(value.and_then(Value::as_str).unwrap_or_default())
                 .unwrap_or_default(),
@@ -108,6 +108,8 @@ pub const SECTIONS: &[(&str, &[&str])] = &[
         "Appearance",
         &[
             "ui.theme",
+            "ui.style.",
+            "ui.omarchy_colors",
             "ui.show_elapsed",
             "ui.record_controls",
             "ui.live_follow",
@@ -173,6 +175,13 @@ const LABELS: &[(&str, &str)] = &[
     ("app.hook_cooldown", "Phrase hook cooldown"),
     ("app.hook_before_end", "Calendar ending lead"),
     ("ui.theme", "Theme"),
+    ("ui.style.radius", "Corner radius"),
+    ("ui.style.borders", "Borders"),
+    ("ui.style.bezels", "Bezels"),
+    ("ui.style.grid", "Grid"),
+    ("ui.style.shadows", "Shadows"),
+    ("ui.style.density", "Density"),
+    ("ui.omarchy_colors", "Omarchy colors file"),
     ("ui.show_elapsed", "Show elapsed time"),
     ("ui.tz", "Time zone"),
     ("sessions.export_dir", "Markdown export folder"),
@@ -215,6 +224,22 @@ pub fn label_of(path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// `ui.theme` as a choice: the built-ins, `omarchy` when an Omarchy theme is active, and the
+/// `ui.themes` entries (`oats_core::theme::choices`).
+fn theme_picker(flat: &Flat) -> Widget {
+    let text = |k: &str| flat.get(k).and_then(Value::as_str).unwrap_or_default();
+    let current = text("ui.theme").to_string();
+    let custom: Vec<String> = flat
+        .get("ui.themes")
+        .and_then(Value::as_object)
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    Widget::Choice {
+        options: oats_core::theme::choices(&current, &custom, text("ui.omarchy_colors")),
+        current,
+    }
+}
+
 pub fn build(flat: &Flat) -> Vec<Group> {
     let mut groups: BTreeMap<usize, Vec<Row>> = BTreeMap::new();
     for k in keys::KEYS.iter().filter(|k| k.ui) {
@@ -228,7 +253,10 @@ pub fn build(flat: &Flat) -> Vec<Group> {
             label: label_of(k.path),
             doc: k.doc,
             reload: k.reload,
-            widget: widget(k.kind, flat.get(k.path)),
+            widget: match k.path {
+                "ui.theme" => theme_picker(flat),
+                _ => widget(k.kind, flat.get(k.path)),
+            },
         });
     }
     let api_at = SECTIONS
@@ -315,7 +343,7 @@ pub fn next_value(row: &Row) -> Option<Value> {
         Widget::Choice { options, current } => {
             let i = options
                 .iter()
-                .position(|o| *o == current)
+                .position(|o| o == current)
                 .map_or(0, |i| i + 1);
             options.get(i % options.len().max(1)).map(|o| json!(o))
         }
@@ -431,6 +459,8 @@ mod tests {
     fn keys_fall_into_the_design_sections_with_readable_labels() {
         assert_eq!(section_of("audio.mic.device"), "Recording");
         assert_eq!(section_of("ui.theme"), "Appearance");
+        assert_eq!(section_of("ui.style.radius"), "Appearance");
+        assert_eq!(section_of("ui.omarchy_colors"), "Appearance");
         // Auto-stop and auto-start (dot-4uzgol.110) sit with the recording settings.
         assert_eq!(section_of("record.auto_stop.after"), "Recording");
         assert_eq!(section_of("record.auto_start.sources"), "Recording");
@@ -519,6 +549,28 @@ mod tests {
     }
 
     #[test]
+    fn the_theme_picker_lists_builtins_and_ui_themes() {
+        let mut flat = oats_core::config::resolve::defaults_flat();
+        flat.insert(
+            "ui.themes".into(),
+            json!({"flat": {}, "paper": {"mode": "light"}}),
+        );
+        flat.insert("ui.theme".into(), json!("paper"));
+        let row = build(&flat)
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .find(|r| r.path == "ui.theme")
+            .unwrap();
+        let Widget::Choice { options, current } = row.widget else {
+            panic!("ui.theme is a choice");
+        };
+        assert_eq!(current, "paper");
+        for o in ["system", "dark", "light", "flat", "paper"] {
+            assert!(options.iter().any(|x| x == o), "{o} in {options:?}");
+        }
+    }
+
+    #[test]
     fn every_ui_key_edits_cleanly_for_every_value() {
         // Each toggle and each enum choice is written through config-set and reads back.
         let (engine, _d) = testutil::engine(&[]);
@@ -526,7 +578,7 @@ mod tests {
             let values: Vec<Value> = match k.kind {
                 Kind::Bool => vec![json!(true), json!(false)],
                 Kind::Enum(o) => o.iter().map(|s| json!(s)).collect(),
-                Kind::Str | Kind::Keys | Kind::Hooks => continue,
+                Kind::Str | Kind::Keys | Kind::Hooks | Kind::Themes => continue,
                 // The bounds are the values a number / duration row must be able to write.
                 Kind::Int { min, max } => vec![json!(min), json!(max)],
                 Kind::Duration { min_ms, max_ms } => {

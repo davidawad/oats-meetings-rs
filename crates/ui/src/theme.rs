@@ -1,15 +1,22 @@
-//! The "drafting table" design tokens (docs/design/drafting-table/design.md): an ink-blue dark
-//! palette and a paper light one, chosen by `ui.theme` (`system` follows the OS appearance), and
-//! the bundled IBM Plex fonts. `MainWindow::render` installs the palette for the frame with `set`;
-//! every view and helper reads it back with `current`, so a helper needs no context to pick a
-//! colour. GPUI renders on one thread, so the palette is a thread-local.
+//! The window's theme (dot-4uzgol.126): colours, fonts and style switches from
+//! `oats_core::theme` (built-in dark / light, `ui.themes`, a theme file, the active Omarchy theme;
+//! docs/themes.md), and the shapes the views draw with. `MainWindow::render` installs the theme
+//! for the frame with `set`; every view and helper reads it back with `current`, so a helper needs
+//! no context to pick a colour. GPUI renders on one thread, so the theme is a thread-local.
+//!
+//! Views never write a colour, a corner radius, a border width or a shadow themselves: they ask
+//! this module (`Skin`, `radius`, `hairline`) so `ui.style` and the theme decide.
+//! `tests/styling.rs` fails on a literal anywhere else in the crate.
 
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 
-use gpui::{App, WindowAppearance};
-use oats_core::config::typed::Theme as Pref;
+use gpui::{px, rgb, rgba, App, FontWeight, Pixels, Styled, WindowAppearance};
+use oats_core::config::typed::Ui;
+pub use oats_core::theme::{Density, Style, Theme};
 
+/// The bundled families: what a theme's font falls back to when it is not installed.
 pub const SANS: &str = "IBM Plex Sans";
 pub const MONO: &str = "IBM Plex Mono";
 
@@ -32,175 +39,270 @@ pub fn load_fonts(cx: &App) {
     }
 }
 
-/// One palette: `0xRRGGBB` colours (for `rgb`) except `grid`, which is `0xRRGGBBAA` (`rgba`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Theme {
-    pub dark: bool,
-    pub bg: u32,
-    pub side: u32,
-    pub surface: u32,
-    pub raised: u32,
-    pub line: u32,
-    pub line2: u32,
-    pub text: u32,
-    pub dim: u32,
-    pub faint: u32,
-    pub accent: u32,
-    pub accent_ink: u32,
-    pub accent_soft: u32,
-    pub rec: u32,
-    pub rec_soft: u32,
-    pub rec_line: u32,
-    pub pause: u32,
-    pub ok: u32,
-    pub warn: u32,
-    pub warn_soft: u32,
-    pub err: u32,
-    pub toggle_off: u32,
-    pub you: u32,
-    pub remote: [u32; 3],
-    pub grid: u32,
-}
-
-impl Theme {
-    pub const DARK: Theme = Theme {
-        dark: true,
-        bg: 0x0E1A2B,
-        side: 0x0A1423,
-        surface: 0x14233A,
-        raised: 0x1B2E4A,
-        line: 0x243A59,
-        line2: 0x2F4B72,
-        text: 0xE8EFF8,
-        dim: 0x93A6BF,
-        faint: 0x62789A,
-        accent: 0x5C9DF5,
-        accent_ink: 0x06142A,
-        accent_soft: 0x16305A,
-        rec: 0xFF5A52,
-        rec_soft: 0x3A1A24,
-        rec_line: 0x8A3440,
-        pause: 0xF2B134,
-        ok: 0x4CC38A,
-        warn: 0xF2B134,
-        warn_soft: 0x33290F,
-        err: 0xFF7A72,
-        toggle_off: 0x2F4B72,
-        you: 0x78AEFF,
-        remote: [0xF2B866, 0x5ED3B9, 0xC79BFF],
-        grid: 0x5C9DF512,
-    };
-
-    pub const LIGHT: Theme = Theme {
-        dark: false,
-        bg: 0xF4F7FB,
-        side: 0xE8EEF6,
-        surface: 0xFFFFFF,
-        raised: 0xEAF0F8,
-        line: 0xD2DCE9,
-        line2: 0xB8C6D9,
-        text: 0x12233B,
-        dim: 0x52657F,
-        faint: 0x8393A9,
-        accent: 0x1E4D8C,
-        accent_ink: 0xFFFFFF,
-        accent_soft: 0xDCE8F8,
-        rec: 0xD12B2B,
-        rec_soft: 0xFBE3E1,
-        rec_line: 0xE7A3A0,
-        pause: 0xA56A00,
-        ok: 0x14804F,
-        warn: 0x8A5A00,
-        warn_soft: 0xFBF0D3,
-        err: 0xB3261E,
-        toggle_off: 0x9FB0C7,
-        you: 0x1E5BB8,
-        remote: [0xA15C00, 0x0B7F69, 0x6B3FB5],
-        grid: 0x1E4D8C0F,
-    };
-
-    /// The palette for a `ui.theme` value and the window's appearance.
-    pub fn resolve(pref: Pref, appearance: WindowAppearance) -> Theme {
-        match pref {
-            Pref::Dark => Theme::DARK,
-            Pref::Light => Theme::LIGHT,
-            Pref::System => match appearance {
-                WindowAppearance::Light | WindowAppearance::VibrantLight => Theme::LIGHT,
-                WindowAppearance::Dark | WindowAppearance::VibrantDark => Theme::DARK,
-            },
-        }
-    }
-
-    pub fn name(&self) -> &'static str {
-        if self.dark {
-            "dark"
-        } else {
-            "light"
-        }
-    }
-
-    /// A transcript speaker's colour: the mic side (`you`, `room_N`) fixed, `remote_N` cycling the
-    /// three remote hues from `remote_1`, OpenOats' `them` the first; anything else takes the dim
-    /// text colour.
-    pub fn speaker(&self, speaker: &str) -> u32 {
-        use oats_core::speakers::{parse, Id};
-        match parse(speaker) {
-            Id::You | Id::Room(_) => self.you,
-            Id::Them => self.remote[0],
-            Id::Remote(n) => self.remote[(n as usize - 1) % self.remote.len()],
-            Id::Other => self.dim,
-        }
+/// Whether the OS appearance is dark (what `ui.theme = "system"` follows).
+pub fn os_dark(appearance: WindowAppearance) -> bool {
+    match appearance {
+        WindowAppearance::Light | WindowAppearance::VibrantLight => false,
+        WindowAppearance::Dark | WindowAppearance::VibrantDark => true,
     }
 }
 
 thread_local! {
-    static CURRENT: Cell<Theme> = const { Cell::new(Theme::DARK) };
+    static FAMILIES: RefCell<Option<BTreeSet<String>>> = const { RefCell::new(None) };
 }
 
-/// Make `t` the palette the views draw with (the top of each window render).
+/// `family` when the text system has it, else the bundled `fallback`. The family list is read
+/// once per thread (installing a font needs a restart to show).
+fn installed(family: &'static str, fallback: &'static str, cx: &App) -> &'static str {
+    if family == fallback {
+        return family;
+    }
+    FAMILIES.with(|f| {
+        let mut f = f.borrow_mut();
+        let names =
+            f.get_or_insert_with(|| cx.text_system().all_font_names().into_iter().collect());
+        if names.contains(family) {
+            family
+        } else {
+            fallback
+        }
+    })
+}
+
+/// The theme `ui` asks for under `appearance`, its fonts checked against the installed families.
+/// The second value says why the theme fell back to a built-in, when it did.
+pub fn resolve(ui: &Ui, appearance: WindowAppearance, cx: &App) -> (Theme, Option<String>) {
+    let r = oats_core::theme::resolve(ui, os_dark(appearance));
+    let mut t = r.theme;
+    t.font_sans = installed(t.font_sans, SANS, cx);
+    t.font_mono = installed(t.font_mono, MONO, cx);
+    (t, r.error)
+}
+
+thread_local! {
+    static CURRENT: Cell<Theme> = Cell::new(Theme::dark());
+}
+
+/// Make `t` the theme the views draw with (the top of each window render).
 pub fn set(t: Theme) {
     CURRENT.with(|c| c.set(t));
 }
 
-/// The palette of the frame being drawn.
+/// The theme of the frame being drawn.
 pub fn current() -> Theme {
     CURRENT.with(Cell::get)
 }
+
+/// The sans family of the frame being drawn.
+pub fn sans() -> &'static str {
+    current().font_sans
+}
+
+/// The mono family (clock, timestamps, ids, code).
+pub fn mono() -> &'static str {
+    current().font_mono
+}
+
+/// The weight that emphasises a name inside running text (the Live model name).
+pub fn emphasis() -> FontWeight {
+    FontWeight::SEMIBOLD
+}
+
+/// The base text size for the theme's density.
+pub fn text_size(t: &Theme) -> Pixels {
+    px(match t.style.density {
+        Density::Compact => 13.,
+        Density::Regular => 14.,
+        Density::Comfortable => 15.,
+    })
+}
+
+/// Corner sizes, each a fixed share of the theme's radius (the card radius, 10 in the built-ins):
+/// at the built-in radius they are the design's sizes; `radius = 0` makes every corner square.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Radius {
+    /// Dialogs and the record strip (12).
+    Dialog,
+    /// Cards and panels (10).
+    Card,
+    /// Menus, banners, big buttons (9).
+    Menu,
+    /// Transcript rows (8).
+    Row,
+    /// Buttons, fields, tabs (7).
+    Control,
+    /// Menu items (6).
+    Item,
+    /// Checkboxes, calendar events (4).
+    Small,
+    /// Accent bars and glyphs (2).
+    Mark,
+    /// Fully round: dots, toggles, meters; square when the radius is 0.
+    Pill,
+}
+
+/// The corner radius `r` under the theme.
+pub fn radius(t: &Theme, r: Radius) -> Pixels {
+    let base = t.style.radius as f32;
+    let tenths = match r {
+        Radius::Dialog => 12.,
+        Radius::Card => 10.,
+        Radius::Menu => 9.,
+        Radius::Row => 8.,
+        Radius::Control => 7.,
+        Radius::Item => 6.,
+        Radius::Small => 4.,
+        Radius::Mark => 2.,
+        Radius::Pill if base > 0. => return px(9999.),
+        Radius::Pill => 0.,
+    };
+    px(base * tenths / 10.)
+}
+
+/// The hairline width: 1px, or none when the theme's borders are off.
+pub fn hairline(t: &Theme) -> Pixels {
+    px(if t.style.borders { 1. } else { 0. })
+}
+
+/// Strokes that mark state rather than frame a box, drawn whatever `borders` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stroke {
+    /// The recording edge along the window top (3).
+    Edge,
+    /// A calendar event's or selection's accent bar (3).
+    Bar,
+    /// A banner's left bar (4).
+    Callout,
+    /// A selected radio's ring (4).
+    Ring,
+    /// An empty radio or checkbox outline (1.5).
+    Box,
+}
+
+pub fn stroke(s: Stroke) -> Pixels {
+    px(match s {
+        Stroke::Edge | Stroke::Bar => 3.,
+        Stroke::Callout | Stroke::Ring => 4.,
+        Stroke::Box => 1.5,
+    })
+}
+
+/// Theme-aware styling for any GPUI element.
+pub trait Skin: Styled + Sized {
+    /// Round the corners to `r`.
+    fn corners(self, r: Radius) -> Self {
+        self.rounded(radius(&current(), r))
+    }
+
+    /// Round the right-hand corners to `r` (an accent bar against the left edge).
+    fn corners_r(self, r: Radius) -> Self {
+        self.rounded_r(radius(&current(), r))
+    }
+
+    /// A hairline all round in `colour` (none when borders are off).
+    fn outline(self, colour: u32) -> Self {
+        self.border(hairline(&current())).border_color(rgb(colour))
+    }
+
+    /// A hairline along the bottom edge.
+    fn outline_b(self, colour: u32) -> Self {
+        self.border_b(hairline(&current()))
+            .border_color(rgb(colour))
+    }
+
+    /// A hairline along the top edge.
+    fn outline_t(self, colour: u32) -> Self {
+        self.border_t(hairline(&current()))
+            .border_color(rgb(colour))
+    }
+
+    /// A hairline along the right edge.
+    fn outline_r(self, colour: u32) -> Self {
+        self.border_r(hairline(&current()))
+            .border_color(rgb(colour))
+    }
+
+    /// A state stroke all round.
+    fn stroke(self, s: Stroke, colour: u32) -> Self {
+        self.border(stroke(s)).border_color(rgb(colour))
+    }
+
+    /// A state stroke along the left edge.
+    fn stroke_l(self, s: Stroke, colour: u32) -> Self {
+        self.border_l(stroke(s)).border_color(rgb(colour))
+    }
+
+    /// A state stroke along the top edge, transparent when `colour` is `None` (so the layout
+    /// does not move when it shows).
+    fn stroke_t(self, s: Stroke, colour: Option<u32>) -> Self {
+        let c = colour.map_or_else(gpui::transparent_black, |c| rgb(c).into());
+        self.border_t(stroke(s)).border_color(c)
+    }
+
+    /// A bezel (a card frame or inset panel): `fill`, a hairline in `line` and `r` corners. With
+    /// bezels off the content sits straight on the window: no fill, no outline, no corners.
+    fn bezel(self, fill: u32, line: u32, r: Radius) -> Self {
+        if current().style.bezels {
+            self.bg(rgb(fill)).outline(line).corners(r)
+        } else {
+            self
+        }
+    }
+
+    /// The popover drop shadow, when shadows are on.
+    fn shade(self) -> Self {
+        let t = current();
+        if !t.style.shadows {
+            return self;
+        }
+        self.shadow(vec![gpui::BoxShadow {
+            color: rgba(t.shadow).into(),
+            offset: gpui::point(px(0.), px(12.)),
+            blur_radius: px(32.),
+            spread_radius: px(0.),
+            inset: false,
+        }])
+    }
+}
+
+impl<T: Styled + Sized> Skin for T {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn speakers_get_fixed_and_cycling_hues() {
-        let t = Theme::DARK;
-        assert_eq!(t.speaker("you"), t.you);
-        assert_eq!(t.speaker("remote_1"), t.remote[0]);
-        assert_eq!(t.speaker("remote_3"), t.remote[2]);
-        assert_eq!(t.speaker("remote_4"), t.remote[0], "remote_4+ cycles");
-        assert_eq!(t.speaker("remote_0"), t.dim);
-        assert_eq!(t.speaker("mic"), t.dim);
-        assert_eq!(t.speaker("room_2"), t.you);
+    fn the_appearance_picks_dark_or_light() {
+        assert!(os_dark(WindowAppearance::Dark));
+        assert!(os_dark(WindowAppearance::VibrantDark));
+        assert!(!os_dark(WindowAppearance::Light));
+        assert!(!os_dark(WindowAppearance::VibrantLight));
     }
 
     #[test]
-    fn the_preference_picks_the_palette_and_system_follows_the_os() {
-        assert_eq!(
-            Theme::resolve(Pref::Dark, WindowAppearance::Light),
-            Theme::DARK
-        );
-        assert_eq!(
-            Theme::resolve(Pref::Light, WindowAppearance::Dark),
-            Theme::LIGHT
-        );
-        assert_eq!(
-            Theme::resolve(Pref::System, WindowAppearance::VibrantLight),
-            Theme::LIGHT
-        );
-        assert_eq!(
-            Theme::resolve(Pref::System, WindowAppearance::Dark),
-            Theme::DARK
-        );
+    fn radii_scale_with_the_theme_and_zero_is_square() {
+        let mut t = Theme::dark();
+        assert_eq!(radius(&t, Radius::Card), px(10.));
+        assert_eq!(radius(&t, Radius::Control), px(7.));
+        assert_eq!(radius(&t, Radius::Pill), px(9999.));
+        t.style.radius = 20;
+        assert_eq!(radius(&t, Radius::Card), px(20.));
+        assert_eq!(radius(&t, Radius::Mark), px(4.));
+        t.style.radius = 0;
+        for r in [Radius::Dialog, Radius::Card, Radius::Control, Radius::Pill] {
+            assert_eq!(radius(&t, r), px(0.), "{r:?}");
+        }
+    }
+
+    #[test]
+    fn hairlines_follow_borders_and_density_sets_the_text_size() {
+        let mut t = Theme::light();
+        assert_eq!(hairline(&t), px(1.));
+        assert_eq!(text_size(&t), px(14.));
+        t.style.borders = false;
+        t.style.density = Density::Compact;
+        assert_eq!(hairline(&t), px(0.));
+        assert_eq!(text_size(&t), px(13.));
     }
 
     #[test]
