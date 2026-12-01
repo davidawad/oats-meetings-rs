@@ -1449,7 +1449,7 @@ impl Render for MainWindow {
             .size_full()
             .bg(rgb(t.bg))
             .text_color(rgb(t.text))
-            .font_family(t.font_sans)
+            .font_family(t.chrome_font())
             .text_size(theme::text_size(&t))
             .track_focus(&focus)
             // After a focused editor (Notes, a template, a calendar field) had the key: a Rebind
@@ -1801,6 +1801,43 @@ mod tests {
             ("ui.theme", json!("omarchy")),
             ("ui.omarchy_colors", json!(omarchy_fixture())),
         ]);
+    }
+
+    /// David 2026-11-30: the omarchy style preset over the gruvbox fixture is square, 1px,
+    /// bezel-less, shadow-less and mono, and keeps the drafting-table grid.
+    #[test]
+    fn the_omarchy_style_preset_reaches_the_frame_with_the_grid_on() {
+        let cfg = [
+            ("ui.theme", json!("omarchy")),
+            ("ui.omarchy_colors", json!(omarchy_fixture())),
+            ("ui.style.preset", json!("omarchy")),
+        ];
+        render_each_tab(&cfg);
+        let (engine, _d) = testutil::engine(&cfg);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        cx.run_until_parked();
+        view.update(cx, |v, cx| {
+            let s = &v.dump(cx)["style"];
+            assert_eq!(s["radius"], 0);
+            assert_eq!(
+                (
+                    &s["borders"],
+                    &s["bezels"],
+                    &s["shadows"],
+                    &s["mono"],
+                    &s["grid"]
+                ),
+                (
+                    &json!(true),
+                    &json!(false),
+                    &json!(false),
+                    &json!(true),
+                    &json!(true)
+                )
+            );
+            assert_eq!(theme::sans(), theme::mono(), "the chrome is mono");
+        });
     }
 
     fn omarchy_fixture() -> String {

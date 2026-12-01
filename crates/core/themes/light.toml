@@ -41,4 +41,5 @@ borders = true
 bezels = true
 grid = true
 shadows = true
+mono = false
 density = "regular"

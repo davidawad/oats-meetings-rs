@@ -48,11 +48,13 @@ const THEMES_EXAMPLE: &str = r##"
 # font_sans = "Inter"       # bundled IBM Plex when not installed
 # font_mono = "JetBrains Mono"
 # [ui.themes.flat.style]
+# preset = "omarchy"        # square, 1px borders, no bezels/shadows, mono chrome, grid kept
 # radius = 0                # square corners
 # borders = true
 # bezels = false            # no card frames
 # grid = false              # no drafting-table grid
 # shadows = false
+# mono = true               # the chrome in font_mono
 # density = "compact"
 "##;
 
@@ -214,11 +216,13 @@ fn theme_schema() -> Value {
             "type": "object",
             "additionalProperties": false,
             "properties": {
+                "preset": {"type": "string", "enum": super::keys::UI_STYLE_PRESET},
                 "radius": {"type": "integer", "minimum": 0, "maximum": crate::theme::radius_max()},
                 "borders": switch,
                 "bezels": switch,
                 "grid": switch,
                 "shadows": switch,
+                "mono": switch,
                 "density": {"type": "string", "enum": ["compact", "regular", "comfortable"]},
             },
         }),

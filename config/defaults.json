@@ -329,6 +329,8 @@
       "borders": "theme",
       "density": "theme",
       "grid": "theme",
+      "mono": "theme",
+      "preset": "none",
       "radius": -1,
       "shadows": "theme"
     },

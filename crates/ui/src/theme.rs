@@ -93,9 +93,9 @@ pub fn current() -> Theme {
     CURRENT.with(Cell::get)
 }
 
-/// The sans family of the frame being drawn.
+/// The chrome's family in the frame being drawn: the sans, or the mono under `style.mono`.
 pub fn sans() -> &'static str {
-    current().font_sans
+    current().chrome_font()
 }
 
 /// The mono family (clock, timestamps, ids, code).

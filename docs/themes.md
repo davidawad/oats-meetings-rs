@@ -40,11 +40,13 @@ font_sans = "Inter"       # an installed family; the bundled IBM Plex when it is
 font_mono = "JetBrains Mono"
 
 [ui.themes.flat.style]    # in a theme file: [style]
+preset = "omarchy"        # none | omarchy: a named style laid first (see Presets); keys below win
 radius = 0                # card corner radius in px (0 = square); controls and marks scale with it
 borders = false           # hairline outlines on panels, controls, rows
 bezels = false            # card frames and inset panels (fill + outline + corners)
 grid = false              # the drafting-table grid behind the content
 shadows = false           # menu and popover drop shadows
+mono = true               # the chrome (labels, buttons, tabs, transcript) in font_mono
 density = "compact"       # compact (13px) | regular (14px) | comfortable (15px) base text
 ```
 
@@ -71,9 +73,44 @@ theme's `bg` (the grid and the shadow keep their alpha).
 ## Style: `ui.style`
 
 `ui.style.*` sets the style switches whatever the theme says, so colours and shape mix freely:
-`ui.style.radius` (-1 keeps the theme's, 0..32 px), `borders`, `bezels`, `grid`, `shadows`
-(`theme`, `on`, `off`) and `density` (`theme`, `compact`, `regular`, `comfortable`). Order:
-the base theme's `[style]`, then the chosen theme's, then `ui.style`.
+`ui.style.preset` (`none`, `omarchy`), `ui.style.radius` (-1 keeps the theme's, 0..32 px),
+`borders`, `bezels`, `grid`, `shadows`, `mono` (`theme`, `on`, `off`) and `density` (`theme`,
+`compact`, `regular`, `comfortable`). Order: the base theme's `[style]`, then the chosen theme's
+(its `preset` first, then its other keys), then `ui.style` (its `preset` first, then each key not
+`theme`).
+
+### Presets
+
+A preset is a named set of style keys. It works in `ui.style.preset` and in a theme's
+`[style] preset`; keys set beside it, at the same level or later, win over it.
+
+| Preset | radius | borders | bezels | shadows | mono | grid |
+|---|---|---|---|---|---|---|
+| `none` (default) | theme's | theme's | theme's | theme's | theme's | theme's |
+| `omarchy` | 0 (square) | on (1px) | off | off | on | left as is: on |
+
+`omarchy` is a flat, terminal-like frame for Omarchy desktops: square corners, 1px hairlines, no
+card frames or shadows, the chrome in the mono font. It does not touch the grid: the
+drafting-table grid is on in every built-in theme, so it stays on unless something says
+`grid = false` explicitly (a theme's `[style]`, or `ui.style.grid = "off"`).
+
+```toml
+[ui]
+theme = "omarchy"         # the active Omarchy theme's colours
+
+[ui.style]
+preset = "omarchy"        # ... in its flat, mono frame, grid on
+```
+
+or, as a theme of its own:
+
+```toml
+[ui.themes.term]
+base = "omarchy"
+[ui.themes.term.style]
+preset = "omarchy"
+radius = 2                # a key beside the preset wins
+```
 
 ## Omarchy
 
@@ -134,13 +171,14 @@ Every key is a config key, so `ctl`, MCP and Settings edit the same file:
 
 ```sh
 ctl config set ui.theme omarchy
+ctl config set ui.style.preset omarchy
 ctl config set ui.style.radius 0
 ctl config set ui.style.grid off
 ctl config set ui.themes.flat.base light          # one entry of a theme, by its dotted path
 ctl config set ui.themes.flat.style.bezels false
 ctl config set ui.themes '{"flat": {"base": "light", "style": {"radius": 0}}}'   # the whole table
 ctl config get ui.themes.flat.style
-ctl ui-state      # theme, theme_mode, theme_error, style (radius, borders, bezels, grid, shadows, fonts)
+ctl ui-state      # theme, theme_mode, theme_error, style (radius, borders, bezels, grid, shadows, mono, fonts)
 ```
 
 `config generate` writes a commented `[ui.themes.flat]` example at the end of

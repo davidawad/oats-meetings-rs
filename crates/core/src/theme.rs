@@ -13,7 +13,7 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
-use crate::config::typed::{StyleDensity, StyleSwitch, Ui};
+use crate::config::typed::{StyleDensity, StylePreset, StyleSwitch, Ui};
 
 /// The theme names that are always there.
 pub const BUILTIN: &[&str] = &["system", "dark", "light", "omarchy"];
@@ -52,7 +52,9 @@ pub const TOKENS: &[(&str, &str)] = &[
 ];
 
 /// The `[style]` table's keys.
-pub const STYLE_KEYS: &[&str] = &["radius", "borders", "bezels", "grid", "shadows", "density"];
+pub const STYLE_KEYS: &[&str] = &[
+    "preset", "radius", "borders", "bezels", "grid", "shadows", "mono", "density",
+];
 
 const DARK_TOML: &str = include_str!("../themes/dark.toml");
 const LIGHT_TOML: &str = include_str!("../themes/light.toml");
@@ -77,7 +79,7 @@ impl Density {
 }
 
 /// Non-colour styling: corner radius (0 = square), hairline borders, bezels (card frames and
-/// inset panels), the drafting-table grid, drop shadows and density.
+/// inset panels), the drafting-table grid, drop shadows, mono chrome and density.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Style {
     pub radius: u32,
@@ -85,7 +87,26 @@ pub struct Style {
     pub bezels: bool,
     pub grid: bool,
     pub shadows: bool,
+    /// The chrome in the mono font rather than the sans.
+    pub mono: bool,
     pub density: Density,
+}
+
+/// The style keys a preset sets. Keys set beside the preset win over it. `omarchy` leaves the
+/// grid alone: it is on in every built-in, and only an explicit `grid = false` turns it off
+/// (David, 2026-11-30).
+pub fn preset_style(p: StylePreset) -> StyleDef {
+    match p {
+        StylePreset::Plain => StyleDef::default(),
+        StylePreset::Omarchy => StyleDef {
+            radius: Some(0),
+            borders: Some(true),
+            bezels: Some(false),
+            shadows: Some(false),
+            mono: Some(true),
+            ..StyleDef::default()
+        },
+    }
 }
 
 /// One resolved theme: `0xRRGGBB` colours except `grid` and `shadow`, which are `0xRRGGBBAA`.
@@ -137,6 +158,15 @@ impl Theme {
     pub fn light() -> Theme {
         static T: OnceLock<Theme> = OnceLock::new();
         *T.get_or_init(|| builtin("light"))
+    }
+
+    /// The family the window's chrome is drawn in: the mono one when `style.mono` is on.
+    pub fn chrome_font(&self) -> &'static str {
+        if self.style.mono {
+            self.font_mono
+        } else {
+            self.font_sans
+        }
     }
 
     /// `dark` or `light`: the theme's mode.
@@ -220,21 +250,16 @@ impl Theme {
         if let Some(f) = &def.font_mono {
             self.font_mono = intern(f);
         }
-        let s = &def.style;
-        let st = &mut self.style;
-        st.radius = s.radius.unwrap_or(st.radius);
-        st.borders = s.borders.unwrap_or(st.borders);
-        st.bezels = s.bezels.unwrap_or(st.bezels);
-        st.grid = s.grid.unwrap_or(st.grid);
-        st.shadows = s.shadows.unwrap_or(st.shadows);
-        st.density = s.density.unwrap_or(st.density);
+        def.style.lay(&mut self.style);
         self
     }
 
-    /// `ui.style`: each key not `theme` (radius not -1) wins over the theme's own style.
+    /// `ui.style`: its preset, then each key not `theme` (radius not -1), win over the theme's
+    /// own style.
     fn restyle(mut self, ui: &Ui) -> Theme {
         let s = &ui.style;
         let st = &mut self.style;
+        preset_style(s.preset).lay(st);
         if let Ok(r) = u32::try_from(s.radius) {
             st.radius = r;
         }
@@ -247,6 +272,7 @@ impl Theme {
         st.bezels = pick(s.bezels, st.bezels);
         st.grid = pick(s.grid, st.grid);
         st.shadows = pick(s.shadows, st.shadows);
+        st.mono = pick(s.mono, st.mono);
         st.density = match s.density {
             StyleDensity::Theme => st.density,
             StyleDensity::Compact => Density::Compact,
@@ -325,11 +351,13 @@ pub struct Def {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StyleDef {
+    pub preset: Option<StylePreset>,
     pub radius: Option<u32>,
     pub borders: Option<bool>,
     pub bezels: Option<bool>,
     pub grid: Option<bool>,
     pub shadows: Option<bool>,
+    pub mono: Option<bool>,
     pub density: Option<Density>,
 }
 
@@ -384,6 +412,20 @@ impl Def {
 }
 
 impl StyleDef {
+    /// Lay these keys over `st`: the preset's first, then each key set here.
+    fn lay(&self, st: &mut Style) {
+        if let Some(p) = self.preset {
+            preset_style(p).lay(st);
+        }
+        st.radius = self.radius.unwrap_or(st.radius);
+        st.borders = self.borders.unwrap_or(st.borders);
+        st.bezels = self.bezels.unwrap_or(st.bezels);
+        st.grid = self.grid.unwrap_or(st.grid);
+        st.shadows = self.shadows.unwrap_or(st.shadows);
+        st.mono = self.mono.unwrap_or(st.mono);
+        st.density = self.density.unwrap_or(st.density);
+    }
+
     fn from_value(v: &Value) -> Result<StyleDef, String> {
         let m = v
             .as_object()
@@ -395,6 +437,12 @@ impl StyleDef {
         };
         for (k, x) in m {
             match k.as_str() {
+                "preset" => {
+                    s.preset =
+                        Some(x.as_str().and_then(StylePreset::named).ok_or_else(|| {
+                            format!("style.preset must be none or omarchy, got {x}")
+                        })?)
+                }
                 "radius" => {
                     s.radius = Some(
                         x.as_u64()
@@ -412,6 +460,7 @@ impl StyleDef {
                 "bezels" => s.bezels = Some(flag(k, x)?),
                 "grid" => s.grid = Some(flag(k, x)?),
                 "shadows" => s.shadows = Some(flag(k, x)?),
+                "mono" => s.mono = Some(flag(k, x)?),
                 "density" => {
                     s.density = Some(x.as_str().and_then(Density::named).ok_or_else(|| {
                         format!("style.density must be compact, regular or comfortable, got {x}")
@@ -484,6 +533,7 @@ fn builtin(name: &str) -> Theme {
             bezels: false,
             grid: false,
             shadows: false,
+            mono: false,
             density: Density::Regular,
         },
         font_sans: "",
@@ -870,7 +920,7 @@ pub fn stamp_in(
 /// numbers given as CLI text become booleans and numbers for style keys.
 pub fn coerce_leaf(rest: &str, value: &Value) -> Value {
     match (rest.strip_prefix("style."), value) {
-        (Some(k), Value::String(s)) if k != "density" => match s.trim() {
+        (Some(k), Value::String(s)) if k != "density" && k != "preset" => match s.trim() {
             "true" => Value::Bool(true),
             "false" => Value::Bool(false),
             n => n.parse::<u64>().map_or(value.clone(), Value::from),
@@ -924,6 +974,7 @@ mod tests {
             let s = def.style;
             assert!(s.radius.is_some() && s.borders.is_some() && s.bezels.is_some());
             assert!(s.grid.is_some() && s.shadows.is_some() && s.density.is_some());
+            assert!(s.mono.is_some() && s.preset.is_none());
             assert!(def.dark.is_some() && def.font_sans.is_some() && def.font_mono.is_some());
         }
     }
@@ -1008,6 +1059,48 @@ mod tests {
         assert_eq!(s.radius, 4);
         assert!(s.grid && !s.shadows && s.borders);
         assert_eq!(s.density, Density::Compact);
+    }
+
+    #[test]
+    fn the_omarchy_preset_is_square_flat_and_mono_and_keeps_the_grid() {
+        let s = resolve_in(&ui("[ui.style]\npreset = \"omarchy\"\n"), true, &no_env)
+            .theme
+            .style;
+        assert_eq!(s.radius, 0);
+        assert!(s.borders && !s.bezels && !s.shadows && s.mono);
+        assert!(s.grid, "the grid stays on");
+        let t = resolve_in(&ui("[ui.style]\npreset = \"omarchy\"\n"), true, &no_env).theme;
+        assert_eq!(t.chrome_font(), t.font_mono);
+        assert_eq!(Theme::dark().chrome_font(), Theme::dark().font_sans);
+    }
+
+    #[test]
+    fn keys_beside_a_preset_win_and_only_an_explicit_grid_false_drops_the_grid() {
+        // In a theme's [style]: the preset, then the keys set beside it.
+        let u = ui(concat!(
+            "[ui]\ntheme = \"term\"\n",
+            "[ui.themes.term.style]\npreset = \"omarchy\"\nradius = 3\ngrid = false\n",
+        ));
+        let r = resolve_in(&u, true, &no_env);
+        assert_eq!(r.error, None);
+        let s = r.theme.style;
+        assert_eq!(s.radius, 3);
+        assert!(!s.grid && !s.bezels && s.mono);
+        // ui.style.preset over that theme: still no grid, since the theme said grid = false.
+        let u = ui(concat!(
+            "[ui]\ntheme = \"term\"\n",
+            "[ui.themes.term.style]\ngrid = false\n",
+            "[ui.style]\npreset = \"omarchy\"\nmono = \"off\"\n",
+        ));
+        let s = resolve_in(&u, true, &no_env).theme.style;
+        assert!(!s.grid && !s.mono && !s.bezels);
+        assert_eq!(s.radius, 0);
+    }
+
+    #[test]
+    fn a_bad_preset_names_the_key() {
+        let err = Def::from_value(&json!({"style": {"preset": "tmux"}})).unwrap_err();
+        assert!(err.contains("style.preset"), "{err}");
     }
 
     #[test]

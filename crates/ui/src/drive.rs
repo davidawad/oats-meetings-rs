@@ -950,6 +950,7 @@ impl MainWindow {
                 "bezels": self.theme.style.bezels,
                 "grid": self.theme.style.grid,
                 "shadows": self.theme.style.shadows,
+                "mono": self.theme.style.mono,
                 "font_sans": self.theme.font_sans,
                 "font_mono": self.theme.font_mono,
             },

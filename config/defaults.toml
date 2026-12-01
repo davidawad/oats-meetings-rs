@@ -520,7 +520,7 @@ start_hidden = false
 theme = "system"
 # How often the window checks the theme's files (the Omarchy colors.toml, a theme .toml) for a change to re-theme live.
 theme_poll = "1s"
-# Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as "#RRGGBB" or "#RRGGBBAA" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (radius a number, the switches true or false). Pick one with ui.theme = "<name>". ctl config-set ui.themes.<name>.<token> edits one entry.
+# Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as "#RRGGBB" or "#RRGGBBAA" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (preset "none" or "omarchy", radius a number, the switches true or false). Pick one with ui.theme = "<name>". ctl config-set ui.themes.<name>.<token> edits one entry.
 themes = {}
 # How often the window re-reads the engine state (window visibility, capture hiding, tray).
 tick = "100ms"
@@ -600,6 +600,10 @@ borders = "theme"
 density = "theme"
 # The drafting-table grid behind the content: on, off, or theme to keep the theme's.
 grid = "theme"
+# Draw the window's chrome (labels, buttons, tabs, transcript) in the theme's mono font instead of its sans: on, off, or theme to keep the theme's.
+mono = "theme"
+# A named style laid over the theme's before the other ui.style keys, which still win: omarchy is square corners, 1px borders, no bezels or shadows and the mono font for the chrome, with the drafting-table grid kept on (only grid = off removes it). none leaves the theme's style.
+preset = "none"
 # Corner radius of cards in pixels (controls and marks scale with it); 0 is square, -1 keeps the theme's.
 radius = -1
 # Drop shadows under menus and popovers: on, off, or theme to keep the theme's.
@@ -615,9 +619,11 @@ shadows = "theme"
 # font_sans = "Inter"       # bundled IBM Plex when not installed
 # font_mono = "JetBrains Mono"
 # [ui.themes.flat.style]
+# preset = "omarchy"        # square, 1px borders, no bezels/shadows, mono chrome, grid kept
 # radius = 0                # square corners
 # borders = true
 # bezels = false            # no card frames
 # grid = false              # no drafting-table grid
 # shadows = false
+# mono = true               # the chrome in font_mono
 # density = "compact"

@@ -297,13 +297,39 @@ pub enum Monitor {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct UiStyle {
+    /// A named set of the switches below, laid first; each switch not `theme` still wins.
+    pub preset: StylePreset,
     /// Card corner radius in pixels; -1 keeps the theme's.
     pub radius: i64,
     pub borders: StyleSwitch,
     pub bezels: StyleSwitch,
     pub grid: StyleSwitch,
     pub shadows: StyleSwitch,
+    /// The mono font for the window's chrome (labels, buttons, tabs), not only for code.
+    pub mono: StyleSwitch,
     pub density: StyleDensity,
+}
+
+/// `ui.style.preset` and a theme's `[style] preset` (`crate::theme::preset_style`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StylePreset {
+    /// No preset: the theme's style as it is.
+    #[serde(rename = "none")]
+    Plain,
+    /// Square, 1px hairlines, no bezels or shadows, mono chrome; the grid stays on.
+    Omarchy,
+}
+
+impl StylePreset {
+    /// The preset a config or theme file names (`none`, `omarchy`).
+    pub fn named(s: &str) -> Option<StylePreset> {
+        match s {
+            "none" => Some(StylePreset::Plain),
+            "omarchy" => Some(StylePreset::Omarchy),
+            _ => None,
+        }
+    }
 }
 
 /// A `ui.style` switch: `theme` keeps the theme's choice.

@@ -26,7 +26,8 @@ Every action is reachable from `oats-meetings-rs ctl` and, as MCP tools, from `o
 
 `ui.theme` picks dark, light, system, `omarchy` (the active Omarchy theme, followed live), a
 `[ui.themes.<name>]` table or a theme `.toml` file; `ui.style` sets radius, borders, bezels, grid,
-shadows and density over any theme. See [docs/themes.md](docs/themes.md).
+shadows, mono chrome and density over any theme, or a preset of them (`preset = "omarchy"`: square,
+1px, flat, mono, grid kept). See [docs/themes.md](docs/themes.md).
 
 ## Auto-stop and auto-start
 

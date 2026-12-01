@@ -2817,6 +2817,29 @@
               "x-reload": "live",
               "x-ui": true
             },
+            "mono": {
+              "default": "theme",
+              "description": "Draw the window's chrome (labels, buttons, tabs, transcript) in the theme's mono font instead of its sans: on, off, or theme to keep the theme's.",
+              "enum": [
+                "theme",
+                "on",
+                "off"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "preset": {
+              "default": "none",
+              "description": "A named style laid over the theme's before the other ui.style keys, which still win: omarchy is square corners, 1px borders, no bezels or shadows and the mono font for the chrome, with the drafting-table grid kept on (only grid = off removes it). none leaves the theme's style.",
+              "enum": [
+                "none",
+                "omarchy"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
             "radius": {
               "default": -1,
               "description": "Corner radius of cards in pixels (controls and marks scale with it); 0 is square, -1 keeps the theme's.",
@@ -3018,6 +3041,16 @@
                   "grid": {
                     "type": "boolean"
                   },
+                  "mono": {
+                    "type": "boolean"
+                  },
+                  "preset": {
+                    "enum": [
+                      "none",
+                      "omarchy"
+                    ],
+                    "type": "string"
+                  },
                   "radius": {
                     "maximum": 32,
                     "minimum": 0,
@@ -3063,7 +3096,7 @@
             "type": "object"
           },
           "default": {},
-          "description": "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as \"#RRGGBB\" or \"#RRGGBBAA\" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (radius a number, the switches true or false). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
+          "description": "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as \"#RRGGBB\" or \"#RRGGBBAA\" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (preset \"none\" or \"omarchy\", radius a number, the switches true or false). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
           "type": "object",
           "x-kind": "themes",
           "x-reload": "live",
