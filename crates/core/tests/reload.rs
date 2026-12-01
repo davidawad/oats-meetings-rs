@@ -315,6 +315,45 @@ fn config_set_is_vetoed_before_the_file_is_written() {
     );
 }
 
+/// A config written by a newer build (dot-4uzgol.122): the engine starts with the unknown keys
+/// ignored, can still change settings, `config-check` still rejects the file, and an edit that adds
+/// a new unknown key is still refused.
+#[test]
+fn unknown_keys_from_a_newer_build_are_ignored_at_launch_but_not_by_config_check() {
+    let d = tempfile::tempdir().unwrap();
+    let cfg = d.path().join("config.toml");
+    let newer =
+        "[app]\nmenubar = false\n[stt.local]\nnewer_knob = \"5m\"\n[ui]\nnewer_panel = true\n";
+    std::fs::write(&cfg, newer).unwrap();
+    let engine = Engine::new(opts(d.path(), &cfg)).expect("starts on a newer build's config");
+    assert_eq!(
+        engine.snapshot().resolved.ignored,
+        ["stt.local.newer_knob", "ui.newer_panel"]
+    );
+    assert!(!engine.snapshot().config.app.menubar);
+    let e = engine
+        .dispatch(&oats_core::action::Action::ConfigCheck {})
+        .unwrap_err();
+    assert_eq!(e.code, "unknown_key");
+    assert!(e.message.contains("stt.local.newer_knob"), "{e}");
+
+    engine.set("app.menubar", &json!(true), "test").unwrap();
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    assert!(
+        text.contains("newer_knob"),
+        "the newer keys stay in the file: {text}"
+    );
+    assert!(engine.snapshot().config.app.menubar);
+    engine.reload("test").unwrap();
+
+    std::fs::write(&cfg, format!("{newer}[bogus]\nx = 1\n")).unwrap();
+    assert_eq!(engine.reload("test").unwrap_err().code, "unknown_key");
+    assert_eq!(
+        engine.set("bogus.y", &json!(1), "test").unwrap_err().code,
+        "unknown_key"
+    );
+}
+
 #[test]
 fn sessions_root_that_is_a_file_is_rejected_by_the_sessions_subsystem() {
     let d = tempfile::tempdir().unwrap();

@@ -231,6 +231,9 @@ pub struct Resolved {
     pub flat: Flat,
     /// Which layer set each key's final value.
     pub provenance: BTreeMap<String, String>,
+    /// User-file keys this build does not know that `resolve_tolerant` dropped (a config written
+    /// by a newer build); always empty from `resolve`.
+    pub ignored: Vec<String>,
 }
 
 impl Resolved {
@@ -270,6 +273,14 @@ impl Resolved {
 }
 
 pub fn resolve(inp: &Inputs) -> Result<Resolved> {
+    resolve_tolerant(inp, &|_| false)
+}
+
+/// `resolve`, except that a user-file key this build does not know is dropped (and listed in
+/// `Resolved::ignored`) instead of failing with `unknown_key` when `tolerate(path)` says so:
+/// a config written by a newer build must not stop an older one from starting (dot-4uzgol.122).
+/// Every other error, and an unknown key in a pack or axis, still fails.
+pub fn resolve_tolerant(inp: &Inputs, tolerate: &dyn Fn(&str) -> bool) -> Result<Resolved> {
     let mut flat = defaults_flat();
     let mut prov: BTreeMap<String, String> =
         flat.keys().map(|k| (k.clone(), "default".into())).collect();
@@ -289,10 +300,18 @@ pub fn resolve(inp: &Inputs) -> Result<Resolved> {
     if let Some(p) = inp.pack {
         apply(pack_flat(p)?, format!("pack:{p}"), &mut flat);
     }
+    let mut ignored = vec![];
     if let Some((text, fmt)) = inp.user {
         let jv = format::parse(text, fmt)?;
         let mut f = Flat::new();
         flatten(&jv, "", &mut f);
+        f.retain(|k, _| {
+            let drop = keys::find(k).is_none() && tolerate(k);
+            if drop {
+                ignored.push(k.clone());
+            }
+            !drop
+        });
         validate_layer(&f, "user config")?;
         apply(f, "user".into(), &mut flat);
     }
@@ -300,6 +319,7 @@ pub fn resolve(inp: &Inputs) -> Result<Resolved> {
         pack: inp.pack.map(str::to_string),
         flat,
         provenance: prov,
+        ignored,
     };
     r.typed()?;
     Ok(r)
@@ -339,6 +359,49 @@ mod tests {
         assert_eq!(e.code, "unknown_key");
         let e = with_user("nonsense = 1\n").unwrap_err();
         assert_eq!(e.code, "unknown_key");
+    }
+
+    /// A config from a newer build (dot-4uzgol.122): tolerated keys are dropped and listed, the
+    /// rest of the file still applies, and anything else wrong still fails.
+    #[test]
+    fn tolerant_resolve_drops_unknown_user_keys_only() {
+        let newer =
+            "[app]\nmenubar = false\n[stt.local]\nnewer_knob = \"5m\"\n[ui.newer_panel]\nx = 1\n";
+        assert_eq!(with_user(newer).unwrap_err().code, "unknown_key");
+        let tolerant = |text: &str| {
+            resolve_tolerant(
+                &Inputs {
+                    user: Some((text, Format::Toml)),
+                    ..base()
+                },
+                &|_| true,
+            )
+        };
+        let r = tolerant(newer).unwrap();
+        assert_eq!(r.ignored, ["stt.local.newer_knob", "ui.newer_panel.x"]);
+        assert_eq!(r.flat["app.menubar"], Value::Bool(false));
+        assert!(!r.flat.contains_key("ui.newer_panel.x"));
+        r.typed().unwrap();
+        assert!(with_user("[app]\nmenubar = false\n")
+            .unwrap()
+            .ignored
+            .is_empty());
+        // Only the keys `tolerate` names are dropped.
+        let e = resolve_tolerant(
+            &Inputs {
+                user: Some((newer, Format::Toml)),
+                ..base()
+            },
+            &|k| k == "ui.newer_panel.x",
+        )
+        .unwrap_err();
+        assert!(e.message.contains("stt.local.newer_knob"), "{e}");
+        assert_eq!(
+            tolerant("[app]\nmenubar = \"yes\"\n[bogus]\nx = 1\n")
+                .unwrap_err()
+                .code,
+            "type_mismatch"
+        );
     }
 
     #[test]

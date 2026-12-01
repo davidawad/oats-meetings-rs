@@ -297,7 +297,15 @@ impl Engine {
         crate::stt::signal::install()
             .map_err(|error| ConfigError::new("signal_handler", error.to_string()))?;
         let text = read_user(&opts.user_config)?;
-        let resolved = Self::resolve_with(&opts, text.as_deref(), &opts.user_config)?;
+        // A key this build does not know (a config written by a newer build) is ignored with a
+        // warning at launch instead of refusing to start; `config check` still rejects it.
+        let resolved = Self::resolve_with(&opts, text.as_deref(), &opts.user_config, &|_| true)?;
+        for key in &resolved.ignored {
+            crate::elog!(
+                "oats-meetings-rs: ignoring unknown config key '{key}' in {} (written by a newer build?)",
+                opts.user_config.display()
+            );
+        }
         let config = resolved.typed()?;
         let stamp = stamp_of(&opts.user_config);
         let engine = Arc::new_cyclic(|me| Engine {
@@ -375,15 +383,32 @@ impl Engine {
         })
     }
 
-    /// Resolve with `user` as the text of the user file at `path` (its extension is its format).
-    fn resolve_with(opts: &EngineOpts, user: Option<&str>, path: &Path) -> Result<Resolved> {
-        resolve::resolve(&Inputs {
-            pack: opts.pack.as_deref(),
-            os: &opts.os,
-            arch: &opts.arch,
-            machine: &opts.machine,
-            user: user.map(|t| (t, Format::of(path))),
-        })
+    /// Resolve with `user` as the text of the user file at `path` (its extension is its format),
+    /// dropping the unknown keys `tolerate` names.
+    fn resolve_with(
+        opts: &EngineOpts,
+        user: Option<&str>,
+        path: &Path,
+        tolerate: &dyn Fn(&str) -> bool,
+    ) -> Result<Resolved> {
+        resolve::resolve_tolerant(
+            &Inputs {
+                pack: opts.pack.as_deref(),
+                os: &opts.os,
+                arch: &opts.arch,
+                machine: &opts.machine,
+                user: user.map(|t| (t, Format::of(path))),
+            },
+            tolerate,
+        )
+    }
+
+    /// Resolve an edit of the user file: the unknown keys ignored at launch stay ignored (so an
+    /// engine started on a newer build's config can still change settings), a new one fails.
+    fn resolve_edit(&self, user: Option<&str>, path: &Path) -> Result<Resolved> {
+        let snap = self.snapshot();
+        let ignored = &snap.resolved.ignored;
+        Self::resolve_with(&self.opts, user, path, &|k| ignored.iter().any(|i| i == k))
     }
 
     /// The user config file (`config.toml`, `.json` or `.yaml`).
@@ -1059,7 +1084,8 @@ impl Engine {
                 return Err(e);
             }
         };
-        let result = Self::resolve_with(&self.opts, text.as_deref(), &path)
+        let result = self
+            .resolve_edit(text.as_deref(), &path)
             .and_then(|r| self.swap(r, source, &mut || Ok(())));
         match result {
             Ok(changed) => {
@@ -1116,7 +1142,7 @@ impl Engine {
         let path = self.user_config();
         let text = read_user(&path)?.unwrap_or_default();
         let new_text = format::set(&text, Format::of(&path), key, &value)?;
-        let resolved = Self::resolve_with(&self.opts, Some(&new_text), &path)?;
+        let resolved = self.resolve_edit(Some(&new_text), &path)?;
         let changed = self.swap(resolved, source, &mut || write_user(&path, &new_text))?;
         self.record(true, &Some(new_text));
         Ok(json!({"key": key, "value": value, "changed": !changed.is_empty(), "path": path}))
@@ -1141,8 +1167,8 @@ impl Engine {
         }
         let text = read_user(&from)?.unwrap_or_default();
         let new_text = format::convert(&text, Format::of(&from), to)?;
-        let before = Self::resolve_with(&self.opts, Some(&text), &from)?;
-        let after = Self::resolve_with(&self.opts, Some(&new_text), &target)?;
+        let before = self.resolve_edit(Some(&text), &from)?;
+        let after = self.resolve_edit(Some(&new_text), &target)?;
         if before.flat != after.flat {
             return Err(ConfigError::new(
                 "invalid_value",
@@ -1815,7 +1841,14 @@ impl Engine {
             Action::ConfigConvert { to } => self.convert(to),
             Action::ConfigCheck {} => {
                 format::sibling_conflict(&self.user_config())?;
-                let typed = self.resolved().typed()?;
+                let resolved = self.resolved();
+                if let Some(key) = resolved.ignored.first() {
+                    return Err(resolve::unknown_key(
+                        &format!("'{key}' in user config (ignored at launch)"),
+                        key,
+                    ));
+                }
+                let typed = resolved.typed()?;
                 crate::ics::validate_settings(&typed.ics)?;
                 crate::calendar::validate(&typed.calendar)?;
                 Ok(json!({"valid": true, "warnings": crate::hooks::warnings(&typed)}))

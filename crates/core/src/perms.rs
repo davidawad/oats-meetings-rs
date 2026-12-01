@@ -735,6 +735,7 @@ mod tests {
             pack: None,
             flat: crate::config::resolve::defaults_flat(),
             provenance: Default::default(),
+            ignored: vec![],
         }
         .typed()
         .unwrap()
