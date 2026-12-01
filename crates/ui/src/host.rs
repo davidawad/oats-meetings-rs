@@ -480,15 +480,74 @@ pub fn run_with(
 
 /// `oats-meetings-rs` with no flags: engine from the environment, then the GUI.
 pub fn run_env() -> i32 {
-    let env = |k: &str| std::env::var(k).ok();
-    match Engine::from_env(&env) {
-        Ok(engine) => run(engine, &paths::runtime_dir(&env)),
-        Err(ConfigError { .. }) => {
-            oats_core::elog!("oats-meetings-rs: cannot start the engine");
+    run_env_with(&|k| std::env::var(k).ok(), &mut |msg| {
+        oats_core::elog!("{msg}");
+        alert(msg);
+    })
+}
+
+/// [`run_env`] over `env`; a start failure goes to `report` as [`start_error`] and returns 1.
+fn run_env_with(env: &dyn Fn(&str) -> Option<String>, report: &mut dyn FnMut(&str)) -> i32 {
+    match Engine::from_env(env) {
+        Ok(engine) => run(engine, &paths::runtime_dir(env)),
+        Err(e) => {
+            report(&start_error(&e, env));
             1
         }
     }
 }
+
+/// Why the engine did not start: `error[code]: message` and the user config it read
+/// (dot-4uzgol.121).
+fn start_error(e: &ConfigError, env: &dyn Fn(&str) -> Option<String>) -> String {
+    match oats_core::config::cli::default_user_config_path(None, env) {
+        Ok(Some((path, _))) => format!(
+            "oats-meetings-rs: cannot start the engine: {e}\nconfig: {}",
+            path.display()
+        ),
+        _ => format!("oats-meetings-rs: cannot start the engine: {e}"),
+    }
+}
+
+/// A desktop launch has no terminal for stderr: show `msg` as a notification (Linux, BSD) or an
+/// alert (macOS). A missing helper is ignored; stderr still has it.
+#[cfg(not(windows))]
+fn alert(msg: &str) {
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("osascript");
+        c.args([
+            "-e",
+            "on run argv",
+            "-e",
+            "display alert \"oats-meetings-rs\" message (item 1 of argv) as critical",
+            "-e",
+            "end run",
+            msg,
+        ]);
+        c
+    };
+    #[cfg(not(target_os = "macos"))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("notify-send");
+        c.args([
+            "--urgency=critical",
+            "--app-name=oats-meetings-rs",
+            "oats-meetings-rs",
+            msg,
+        ]);
+        c
+    };
+    let _ = cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+/// Windows: stderr only.
+#[cfg(windows)]
+fn alert(_: &str) {}
 
 #[cfg(test)]
 mod tests {
@@ -496,6 +555,28 @@ mod tests {
     use crate::state::Tab;
     use crate::{testutil, tray::mock::Mock};
     use gpui::TestAppContext;
+
+    #[test]
+    fn run_env_with_an_unknown_key_reports_the_code_the_key_and_the_config_path() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cfg = dir.path().join("config.toml");
+        std::fs::write(&cfg, "[stt.local]\nno_such_key = 1\n").expect("write config");
+        let (cfg_s, home) = (cfg.display().to_string(), dir.path().display().to_string());
+        let env = |k: &str| match k {
+            "OATS_CONFIG" => Some(cfg_s.clone()),
+            "HOME" | "XDG_RUNTIME_DIR" => Some(home.clone()),
+            _ => None,
+        };
+        let mut reported = Vec::new();
+        let code = run_env_with(&env, &mut |m| reported.push(m.to_string()));
+        assert_eq!(code, 1);
+        let [msg] = reported.as_slice() else {
+            panic!("one report, got {reported:?}");
+        };
+        assert!(msg.contains("error[unknown_key]"), "{msg}");
+        assert!(msg.contains("'stt.local.no_such_key'"), "{msg}");
+        assert!(msg.contains(&cfg_s), "{msg}");
+    }
 
     #[test]
     fn hide_then_show_keeps_the_tab_and_the_last_recording_line() {
