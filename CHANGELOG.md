@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0 (2026-11-30)
+
+### Features
+
+- ui: blinking oats_ wordmark cursor and the Settings About line (dot-4uzgol.133)
+- theme: ui.style.preset = "omarchy" and a mono-chrome style key (dot-4uzgol.126)
+- config: config get walks into ui.themes entries (dot-4uzgol.126)
+- ui: every view draws from the theme; ui.style, fonts, live Omarchy/file re-theme (dot-4uzgol.126)
+- theme: theme loader, ui.themes/ui.style keys and Omarchy mapping in core (dot-4uzgol.126)
+- ui: configure form field navigation (dot-4uzgol.125)
+- ui: configure editor shortcuts (dot-4uzgol.125)
+- ui: Settings enum, model, device and time zone pickers are type-to-filter comboboxes (dot-4uzgol.128)
+- ui: footer mic and system audio names link to their Settings rows (dot-4uzgol.127)
+- packaging: cross-built Linux aarch64 tarball and per-user install (dot-4uzgol.124)
+- listen: fire phrase hooks while idle (dot-4uzgol.111.12)
+- hooks: support multiple commands per hook (dot-4uzgol.111.11)
+
+### Fixes
+
+- ui: keep footer model on one line and accept style booleans (dot-4uzgol.132)
+- ui: combobox items take theme corners; launch-error test uses a still-fatal value (dot-4uzgol.126)
+- hooks: edit a single-command hook from the panel (dot-4uzgol.126)
+- ui: emphasize Live model name (dot-4uzgol.131)
+- config: ignore unknown keys with a warning at launch (dot-4uzgol.122)
+- ui: report the config error and its path when the GUI cannot start (dot-4uzgol.121)
+- toolchain: install rustfmt and clippy with the pinned stable, so agent pods can format before landing (dot-4uzgol.121)
+- ui: wrap the Live record strip in a narrow window (dot-4uzgol.123)
+
+### Other
+
+- ui: is_multiple_of in the cursor blink (dot-4uzgol.133)
+- theme: themes guide with the Omarchy colors.toml mapping; rustfmt (dot-4uzgol.126)
 ## 0.2.0 (2026-11-19)
 
 ### Features
