@@ -595,8 +595,44 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .size_full()
         .child(head)
         .child(search_bar(w, shown, cx))
-        .child(col)
+        .child(col.child(about(cx)))
         .into_any_element()
+}
+
+/// Where the About line's licence links: the GPL's own page.
+const GPL_URL: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
+
+/// The About line at the foot of the rows (dot-4uzgol.133): the licence, linked to the GPL's
+/// page, who made it, and the version, in the theme's dim text.
+fn about(cx: &mut Context<MainWindow>) -> impl IntoElement {
+    let t = theme::current();
+    div()
+        .id("settings-about")
+        .debug_selector(|| "settings-about".into())
+        .flex()
+        .flex_none()
+        .flex_wrap()
+        .items_baseline()
+        .gap(px(6.))
+        .max_w(px(820.))
+        .text_size(px(12.))
+        .text_color(rgb(t.dim))
+        .child("Copyright ©")
+        .child(
+            div()
+                .id("settings-about-license")
+                .cursor_pointer()
+                .hover(move |s| s.text_color(rgb(t.text)).underline())
+                .child("GPL-3.0 (or later)")
+                .on_click(cx.listener(|_, _, _, cx| cx.open_url(GPL_URL))),
+        )
+        .child("·")
+        .child("open source software made by David Awad")
+        .child(
+            kit::mono(concat!("v", env!("CARGO_PKG_VERSION")))
+                .ml_auto()
+                .text_color(rgb(t.faint)),
+        )
 }
 
 /// Before a frame: Enter's jump scrolls the rows back to the top, where the first match now is.
@@ -642,6 +678,29 @@ mod tests {
             );
             assert!(v.state.settings.iter().any(|g| g.name == "Appearance"));
         });
+    }
+
+    /// dot-4uzgol.133: the About line sits at the foot of the Settings rows, under the last
+    /// section, filtered or not.
+    #[test]
+    fn the_about_line_is_at_the_foot_of_the_settings_rows() {
+        let (engine, _d) = testutil::engine(&[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+        view.update(cx, |v, cx| {
+            v.state.tab = Tab::Settings;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let about = cx.debug_bounds("settings-about").expect("the About line");
+        let search = cx.debug_bounds("settings-search").expect("the search bar");
+        assert!(about.top() > search.bottom(), "{about:?} {search:?}");
+        view.update(cx, |v, cx| {
+            v.state.settings_ui.query = "no such setting anywhere".into();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("settings-about").is_some());
     }
 
     fn search_dump(view: &gpui::Entity<MainWindow>, cx: &mut gpui::VisualTestContext) -> Value {

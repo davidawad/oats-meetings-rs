@@ -2,6 +2,7 @@
 
 pub mod capture;
 pub mod combo;
+pub mod cursor;
 pub mod drive;
 pub mod host;
 pub mod kit;

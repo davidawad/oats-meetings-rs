@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use std::path::PathBuf;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     canvas, div, fill, prelude::*, px, relative, rgb, rgba, Bounds, Context, Entity, FocusHandle,
@@ -19,6 +19,7 @@ use gpui::{
 use oats_core::control::engine::Engine;
 use serde_json::json;
 
+use crate::cursor::{self, Cursor};
 use crate::kit::{self, Icon, Kind, Size};
 use crate::meters::{self, Gauge, Meters, Reading, Slot, Slots};
 use crate::state::{fmt_clock, AfterStop, Control, Controls, Dot, Edit, Line, Rec, State, Tab};
@@ -121,6 +122,13 @@ pub struct MainWindow {
     /// do not repaint (dot-4uzgol.103).
     pub(crate) visible: bool,
     visibility: Option<Subscription>,
+    /// The wordmark's underscore, drawn over the chrome's `Slot::Cursor` (`crate::cursor`).
+    /// Created on first render.
+    pub(crate) cursor: Option<Entity<Cursor>>,
+    /// When the window first showed (the executor's clock): the blink runs `ui.cursor_blink`
+    /// from it.
+    shown_at: Option<Instant>,
+    blink: Option<gpui::Task<()>>,
 }
 
 /// The window's chrome (rail, Live head and record strip, banner, status line), as a view the
@@ -231,6 +239,9 @@ impl MainWindow {
             slots: Slots::default(),
             visible: true,
             visibility: None,
+            cursor: None,
+            shown_at: None,
+            blink: None,
         }
     }
 
@@ -350,6 +361,64 @@ impl MainWindow {
                 c.update(cx, |_, cx| cx.notify());
             }
         }
+    }
+
+    /// The window showed: the first time, the wordmark's underscore starts blinking for
+    /// `ui.cursor_blink` (not at all for `0s` or when the app asks for reduced motion).
+    fn start_blink(&mut self, cx: &mut Context<Self>) {
+        if self.shown_at.is_some() {
+            return;
+        }
+        let Some(c) = self.cursor.clone() else {
+            return;
+        };
+        self.shown_at = Some(cx.background_executor().now());
+        let ui = &self.engine.snapshot().config.ui;
+        let Some(first) = cursor::next(
+            Duration::ZERO,
+            ui.cursor_blink.as_duration(),
+            ui.cursor_blink_rate.as_duration(),
+        )
+        .filter(|_| !cx.reduce_motion()) else {
+            return;
+        };
+        c.update(cx, |c, _| c.blinking = true);
+        self.blink = Some(cx.spawn(async move |this, cx| {
+            let mut wait = first;
+            loop {
+                cx.background_executor().timer(wait).await;
+                match this.update(cx, |v, cx| v.blink_tick(cx)) {
+                    Ok(Some(w)) => wait = w,
+                    _ => break,
+                }
+            }
+        }));
+    }
+
+    /// A blink timer fired: flip the underscore to what it shows now (a repaint of it alone),
+    /// unless the window is occluded or hidden. Returns how long until the next flip, `None` once
+    /// it is solid for good.
+    fn blink_tick(&mut self, cx: &mut Context<Self>) -> Option<Duration> {
+        let (c, from) = (self.cursor.clone()?, self.shown_at?);
+        let ui = &self.engine.snapshot().config.ui;
+        let (span, rate) = (
+            ui.cursor_blink.as_duration(),
+            ui.cursor_blink_rate.as_duration(),
+        );
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(from);
+        let wait = cursor::next(elapsed, span, rate).filter(|_| !cx.reduce_motion());
+        let on = wait.is_none() || cursor::shown(elapsed, span, rate);
+        // Hidden, it does not animate; the end of the blink still leaves it solid.
+        if self.visible || wait.is_none() {
+            c.update(cx, |c, cx| {
+                c.blinking = wait.is_some();
+                c.set(on, cx);
+            });
+        }
+        wait
     }
 
     /// A recording button was pressed: the same engine action as `ctl` and the shortcuts. It runs off
@@ -663,7 +732,21 @@ impl MainWindow {
                     .text_size(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("oats")
-                    .child(div().text_color(rgb(t.accent)).child("_")),
+                    // The underscore keeps its place here; the `Cursor` view over the slot draws
+                    // it, so a blink repaints it alone (dot-4uzgol.133).
+                    .child(
+                        div()
+                            .relative()
+                            .debug_selector(|| "wordmark-cursor".into())
+                            .child(div().invisible().child("_"))
+                            .child(
+                                meters::place(&self.slots, Slot::Cursor)
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .size_full(),
+                            ),
+                    ),
             );
         for (i, group) in Tab::RAIL.iter().enumerate() {
             if i > 0 {
@@ -1411,6 +1494,9 @@ impl Render for MainWindow {
             self.visibility = Some(cx.observe_window_visibility(window, |this, v, _, cx| {
                 this.visible = v.is_visible();
                 this.show_meters(cx);
+                if this.visible {
+                    this.start_blink(cx);
+                }
             }));
         }
         let t = self.theme;
@@ -1436,6 +1522,12 @@ impl Render for MainWindow {
             .get_or_insert_with(|| cx.new(|cx| Chrome::new(&main, cx)))
             .clone()
             .cached(StyleRefinement::default().size_full());
+        if self.cursor.is_none() {
+            self.cursor = Some(cx.new(|cx| Cursor::new(&main, cx)));
+        }
+        if self.visible {
+            self.start_blink(cx);
+        }
         if self.gauges.is_empty() {
             let m = self.meters(cx);
             self.gauges = Slot::GAUGES
@@ -1448,6 +1540,11 @@ impl Render for MainWindow {
             .get_or_insert_with(|| cx.new(|cx| Body::new(&main, cx)))
             .clone();
         let views = std::iter::once((Slot::Body, gpui::AnyView::from(body)))
+            .chain(
+                self.cursor
+                    .iter()
+                    .map(|c| (Slot::Cursor, gpui::AnyView::from(c.clone()))),
+            )
             .chain(
                 self.gauges
                     .iter()
@@ -2418,6 +2515,113 @@ mod tests {
             "shown again, the meters stayed stale"
         );
         assert!(frames3 > frames2 && gauges3 > gauges2);
+    }
+
+    /// The wordmark cursor's state: (on, blinking, flips, its renders, chrome renders, content
+    /// renders).
+    fn cursor_state(
+        view: &Entity<MainWindow>,
+        cx: &mut gpui::VisualTestContext,
+    ) -> (bool, bool, u64, u64, u64, u64) {
+        view.update(cx, |v, cx| {
+            let c = v.cursor.as_ref().expect("the cursor view").read(cx);
+            (
+                c.on,
+                c.blinking,
+                c.flips,
+                c.renders,
+                v.chrome_renders(cx),
+                v.body_renders(cx),
+            )
+        })
+    }
+
+    /// dot-4uzgol.133: the wordmark's underscore blinks on/off every ui.cursor_blink_rate for
+    /// ui.cursor_blink after the window shows, then stays solid. A flip redraws the underscore
+    /// alone, never the chrome or the tab content.
+    #[test]
+    fn the_wordmark_cursor_blinks_for_its_span_then_stays_solid() {
+        let (_engine, _dir, view, cx) = long_session_window(10, &[]);
+        let ms = std::time::Duration::from_millis;
+        let (on, blinking, flips, renders, chrome, body) = cursor_state(&view, cx);
+        assert!(
+            on && blinking && flips == 0,
+            "the blink starts with it shown"
+        );
+        assert!(renders > 0, "the underscore never drew");
+        assert!(cx.debug_bounds("wordmark-cursor").is_some());
+        // Half periods of the default 530ms: off, on, off, on, off.
+        let mut seen = vec![];
+        for _ in 0..5 {
+            cx.executor().advance_clock(ms(530));
+            cx.run_until_parked();
+            seen.push(cursor_state(&view, cx).0);
+        }
+        assert_eq!(seen, [false, true, false, true, false]);
+        let (_, blinking, flips, renders2, chrome2, body2) = cursor_state(&view, cx);
+        assert!(blinking);
+        assert_eq!(flips, 5);
+        assert!(renders2 >= renders + 5, "the underscore did not redraw");
+        assert_eq!(chrome2, chrome, "a blink redrew the chrome");
+        assert_eq!(body2, body, "a blink redrew the tab content");
+        // 3s: solid for good, and nothing more is drawn.
+        cx.executor().advance_clock(ms(350));
+        cx.run_until_parked();
+        let (on, blinking, flips, renders3, _, _) = cursor_state(&view, cx);
+        assert!(on && !blinking && flips == 6, "solid after the span");
+        cx.executor().advance_clock(ms(5000));
+        cx.run_until_parked();
+        let (on, _, flips, renders4, _, _) = cursor_state(&view, cx);
+        assert!(on && flips == 6);
+        assert_eq!(renders4, renders3, "a solid cursor kept redrawing");
+        let d = view.update(cx, |v, cx| v.dump(cx));
+        assert_eq!(d["cursor"]["on"], true);
+        assert_eq!(d["cursor"]["blinking"], false);
+    }
+
+    /// dot-4uzgol.133: ui.cursor_blink = "0s", or the app asking for reduced motion, never blinks.
+    #[test]
+    fn the_wordmark_cursor_is_solid_with_a_zero_span_or_reduced_motion() {
+        let ms = std::time::Duration::from_millis;
+        for reduce in [false, true] {
+            let pairs: &[(&str, serde_json::Value)] = if reduce {
+                &[]
+            } else {
+                &[("ui.cursor_blink", json!("0s"))]
+            };
+            let (engine, _dir) = testutil::engine(pairs);
+            let cx = Box::leak(Box::new(gpui::TestAppContext::single()));
+            cx.update(|cx| cx.set_reduce_motion(reduce));
+            let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+            cx.run_until_parked();
+            for _ in 0..8 {
+                cx.executor().advance_clock(ms(530));
+                cx.run_until_parked();
+                let (on, blinking, flips, ..) = cursor_state(&view, cx);
+                assert!(on && !blinking && flips == 0, "reduce {reduce}: it blinked");
+            }
+        }
+    }
+
+    /// dot-4uzgol.133: occluded or hidden, the underscore does not flip; it is solid once the
+    /// span has passed all the same.
+    #[test]
+    fn an_occluded_window_does_not_blink_the_cursor() {
+        let (_engine, _dir, view, cx) = long_session_window(10, &[]);
+        let ms = std::time::Duration::from_millis;
+        let w = cx.window_handle();
+        cx.simulate_window_visibility_change(w, gpui::WindowVisibility::Hidden);
+        cx.run_until_parked();
+        for _ in 0..5 {
+            cx.executor().advance_clock(ms(530));
+            cx.run_until_parked();
+            let (on, _, flips, ..) = cursor_state(&view, cx);
+            assert!(on && flips == 0, "an occluded window blinked");
+        }
+        cx.executor().advance_clock(ms(1000));
+        cx.run_until_parked();
+        let (on, blinking, flips, ..) = cursor_state(&view, cx);
+        assert!(on && !blinking && flips == 0);
     }
 
     /// dot-4uzgol.103: while recording, each new second of the record clock redraws the chrome

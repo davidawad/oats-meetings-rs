@@ -278,6 +278,8 @@
   },
   "ui": {
     "activate_on_show": true,
+    "cursor_blink": "3s",
+    "cursor_blink_rate": "530ms",
     "drive_wait": "10s",
     "keys": {
       "back": "escape",

@@ -580,6 +580,22 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.cursor_blink",
+        kind: Kind::Duration { min_ms: 0, max_ms: MIN },
+        default: Def::D(3 * SEC),
+        doc: "How long the underscore of the sidebar's oats_ wordmark blinks like a terminal cursor after the window first shows; it is solid after that. 0s turns the blink off. It never blinks while the window is occluded or hidden, nor when reduced motion is asked for.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.cursor_blink_rate",
+        kind: Kind::Duration { min_ms: 50 * MS, max_ms: 5 * SEC },
+        default: Def::D(530 * MS),
+        doc: "How long the wordmark's blinking underscore stays on, then off (ui.cursor_blink): a hard blink, no fade. 530ms is the usual terminal cursor rate.",
+        ui: false,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.meter_interval",
         kind: Kind::Duration { min_ms: 10 * MS, max_ms: 10 * SEC },
         default: Def::D(67 * MS),

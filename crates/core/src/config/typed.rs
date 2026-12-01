@@ -251,6 +251,8 @@ pub struct Notes {
 #[serde(deny_unknown_fields)]
 pub struct Ui {
     pub activate_on_show: bool,
+    pub cursor_blink: Dur,
+    pub cursor_blink_rate: Dur,
     pub drive_wait: Dur,
     pub live_follow: bool,
     pub live_max_lines: u32,

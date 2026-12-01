@@ -490,6 +490,10 @@ dir = ""
 [ui]
 # An explicit show request (tray Show Window, ctl window-show) brings the app to the front and gives it focus. The app never takes focus on its own, with this on or off.
 activate_on_show = true
+# How long the underscore of the sidebar's oats_ wordmark blinks like a terminal cursor after the window first shows; it is solid after that. 0s turns the blink off. It never blinks while the window is occluded or hidden, nor when reduced motion is asked for.
+cursor_blink = "3s"
+# How long the wordmark's blinking underscore stays on, then off (ui.cursor_blink): a hard blink, no fade. 530ms is the usual terminal cursor rate.
+cursor_blink_rate = "530ms"
 # How long a ui-select, ui-state or ui-invoke call waits for the window to answer before failing with timeout.
 drive_wait = "10s"
 # The Live view scrolls to the newest line while a recording adds lines.

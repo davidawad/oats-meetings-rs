@@ -986,6 +986,10 @@ impl MainWindow {
                 "frames": self.gauge_renders(cx),
                 "visible": self.visible,
             },
+            "cursor": self.cursor.as_ref().map(|c| {
+                let c = c.read(cx);
+                json!({"on": c.on, "blinking": c.blinking, "flips": c.flips, "frames": c.renders})
+            }),
             "edit": edit,
             "keys": {
                 "map": self.keymap().json(),

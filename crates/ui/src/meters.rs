@@ -86,7 +86,7 @@ impl Meters {
 }
 
 /// A place the chrome leaves for a view drawn over it: a meter bar (the Live record strip's pair
-/// or the status line's) or the tab content.
+/// or the status line's), the tab content or the wordmark's cursor (`crate::cursor`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
     StripMic,
@@ -94,6 +94,7 @@ pub enum Slot {
     StatusMic,
     StatusSystem,
     Body,
+    Cursor,
 }
 
 impl Slot {
@@ -111,7 +112,7 @@ impl Slot {
 
 /// Where the chrome laid each slot out in its last render (`None`: not shown, e.g. the record
 /// strip off Live). The chrome clears it as it renders and its [`slot`]s fill it in.
-pub type Slots = Rc<RefCell<[Option<Bounds<Pixels>>; 5]>>;
+pub type Slots = Rc<RefCell<[Option<Bounds<Pixels>>; 6]>>;
 
 /// An empty placeholder, styled by the caller, that records where it was laid out for the view
 /// [`layer`] draws over it.

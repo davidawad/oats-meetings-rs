@@ -2381,6 +2381,34 @@
           "x-reload": "live",
           "x-ui": true
         },
+        "cursor_blink": {
+          "default": "3s",
+          "description": "How long the underscore of the sidebar's oats_ wordmark blinks like a terminal cursor after the window first shows; it is solid after that. 0s turns the blink off. It never blinks while the window is occluded or hidden, nor when reduced motion is asked for.",
+          "format": "duration",
+          "pattern": "^[0-9]+(ms|s|m|h|d)$",
+          "type": "string",
+          "x-kind": "duration",
+          "x-max": "1m",
+          "x-max-ms": 60000,
+          "x-min": "0s",
+          "x-min-ms": 0,
+          "x-reload": "live",
+          "x-ui": true
+        },
+        "cursor_blink_rate": {
+          "default": "530ms",
+          "description": "How long the wordmark's blinking underscore stays on, then off (ui.cursor_blink): a hard blink, no fade. 530ms is the usual terminal cursor rate.",
+          "format": "duration",
+          "pattern": "^[0-9]+(ms|s|m|h|d)$",
+          "type": "string",
+          "x-kind": "duration",
+          "x-max": "5s",
+          "x-max-ms": 5000,
+          "x-min": "50ms",
+          "x-min-ms": 50,
+          "x-reload": "live",
+          "x-ui": false
+        },
         "drive_wait": {
           "default": "10s",
           "description": "How long a ui-select, ui-state or ui-invoke call waits for the window to answer before failing with timeout.",
