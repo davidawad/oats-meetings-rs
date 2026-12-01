@@ -2,6 +2,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <rect width="1024" height="1024" fill="#0E1A2B"/>
   <path d="M64 0v1024M192 0v1024M320 0v1024M448 0v1024M576 0v1024M704 0v1024M832 0v1024M960 0v1024M0 64h1024M0 192h1024M0 320h1024M0 448h1024M0 576h1024M0 704h1024M0 832h1024M0 960h1024" fill="none" stroke="#5C9DF5" stroke-opacity=".07" stroke-width="2"/>
-  <text x="512" y="560" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="320" font-weight="600" fill="#E6EDF7">oats</text>
-  <text x="817" y="725" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="320" font-weight="600" fill="#5C9DF5">_</text>
+  <g transform="translate(122.88 122.88) scale(.76)">
+    <text x="512" y="560" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="320" font-weight="600" fill="#E6EDF7">oats</text>
+    <text x="817" y="725" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="320" font-weight="600" fill="#5C9DF5">_</text>
+  </g>
 </svg>
