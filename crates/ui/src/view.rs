@@ -24,6 +24,11 @@ use crate::state::{fmt_clock, AfterStop, Control, Controls, Dot, Edit, Line, Rec
 use crate::theme::{self, Theme, MONO, SANS};
 use crate::views;
 
+/// The model name uses the shared emphasis weight until dot-4uzgol.126 provides a theme token.
+fn model_name_weight() -> FontWeight {
+    FontWeight::SEMIBOLD
+}
+
 /// The Settings rows the status line's device links open (dot-4uzgol.127).
 pub(crate) const MIC_DEVICE: &str = "audio.mic.device";
 pub(crate) const SYSTEM_DEVICE: &str = "audio.system.device";
@@ -958,7 +963,12 @@ impl MainWindow {
         let n = self.inputs();
         let mut head = kit::head("Live").child(div().flex_1());
         if let Some((name, _)) = &self.state.model {
-            head = head.child(kit::tag(name.clone(), true));
+            // dot-4uzgol.131; use the theme emphasis token once dot-4uzgol.126 lands.
+            head = head.child(
+                kit::tag(name.clone(), true)
+                    .font_weight(model_name_weight())
+                    .debug_selector(|| "live-model-name".into()),
+            );
         }
         head = head.child(kit::tag(
             format!("{n} input{}", if n == 1 { "" } else { "s" }),
@@ -1110,15 +1120,28 @@ impl MainWindow {
             .child(left);
         if st.tab == Tab::Live {
             if let Some((name, runtime)) = &st.model {
-                bar = bar.child(
-                    kit::ellipsis(if runtime.is_empty() {
-                        name.clone()
-                    } else {
-                        format!("{name} · {runtime}")
-                    })
+                let mut model = div()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_ellipsis()
                     .font_family(MONO)
-                    .debug_selector(|| "status-model".into()),
-                );
+                    .debug_selector(|| "status-model".into())
+                    .child(
+                        div()
+                            .font_weight(model_name_weight())
+                            .debug_selector(|| "status-model-name".into())
+                            .child(name.clone()),
+                    );
+                if !runtime.is_empty() {
+                    model = model.child(
+                        div()
+                            .font_weight(FontWeight::NORMAL)
+                            .debug_selector(|| "status-model-runtime".into())
+                            .child(format!(" · {runtime}")),
+                    );
+                }
+                bar = bar.child(model);
             }
             bar = bar.child(self.devices_links(cx));
         }
@@ -1751,6 +1774,28 @@ mod tests {
             }
             assert!(cx.debug_bounds("status-devices").is_some());
         }
+    }
+
+    #[test]
+    fn live_model_name_uses_emphasis_weight_in_header_and_footer() {
+        assert_eq!(model_name_weight(), FontWeight::SEMIBOLD);
+        let (engine, _d) = testutil::engine(&[]);
+        let selected = views::models::load(&engine)
+            .rows
+            .into_iter()
+            .find(|r| r.selected)
+            .expect("a default model");
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        view.update(cx, |v, cx| {
+            v.state.tab = Tab::Live;
+            v.state.model = Some((selected.name, "sherpa-onnx".into()));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("live-model-name").is_some());
+        assert!(cx.debug_bounds("status-model-name").is_some());
+        assert!(cx.debug_bounds("status-model-runtime").is_some());
     }
 
     /// dot-4uzgol.127: the status line's microphone and system audio names are links. A click on
