@@ -182,6 +182,7 @@ const LABELS: &[(&str, &str)] = &[
     ("ui.style.grid", "Grid"),
     ("ui.style.shadows", "Shadows"),
     ("ui.style.density", "Density"),
+    ("ui.style.font_size", "Font size"),
     ("ui.omarchy_colors", "Omarchy colors file"),
     ("ui.cursor_blink", "Wordmark cursor blink"),
     ("ui.show_elapsed", "Show elapsed time"),

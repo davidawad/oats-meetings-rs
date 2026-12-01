@@ -54,8 +54,9 @@ const THEMES_EXAMPLE: &str = r##"
 # bezels = false            # no card frames
 # grid = false              # no drafting-table grid
 # shadows = false
-# mono = true               # the chrome in font_mono
+# mono = true               # the chrome, wordmark and icon in font_mono
 # density = "compact"
+# font_size = 14           # base UI text size in px; the wordmark scales with it
 "##;
 
 fn toml_lit(v: &Value) -> String {
@@ -234,6 +235,7 @@ fn theme_schema() -> Value {
                 "shadows": switch,
                 "mono": switch,
                 "density": {"type": "string", "enum": ["compact", "regular", "comfortable"]},
+                "font_size": {"type": "integer", "minimum": 10, "maximum": 24},
             },
         }),
     );

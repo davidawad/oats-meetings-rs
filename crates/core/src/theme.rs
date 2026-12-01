@@ -53,7 +53,15 @@ pub const TOKENS: &[(&str, &str)] = &[
 
 /// The `[style]` table's keys.
 pub const STYLE_KEYS: &[&str] = &[
-    "preset", "radius", "borders", "bezels", "grid", "shadows", "mono", "density",
+    "preset",
+    "radius",
+    "borders",
+    "bezels",
+    "grid",
+    "shadows",
+    "mono",
+    "density",
+    "font_size",
 ];
 
 const DARK_TOML: &str = include_str!("../themes/dark.toml");
@@ -90,6 +98,8 @@ pub struct Style {
     /// The chrome in the mono font rather than the sans.
     pub mono: bool,
     pub density: Density,
+    /// Base UI text size in pixels.
+    pub font_size: u32,
 }
 
 /// The style keys a preset sets. Keys set beside the preset win over it. `omarchy` leaves the
@@ -279,6 +289,9 @@ impl Theme {
             StyleDensity::Regular => Density::Regular,
             StyleDensity::Comfortable => Density::Comfortable,
         };
+        if s.font_size != 14 {
+            st.font_size = s.font_size;
+        }
         self
     }
 }
@@ -359,6 +372,7 @@ pub struct StyleDef {
     pub shadows: Option<bool>,
     pub mono: Option<bool>,
     pub density: Option<Density>,
+    pub font_size: Option<u32>,
 }
 
 impl Def {
@@ -424,6 +438,7 @@ impl StyleDef {
         st.shadows = self.shadows.unwrap_or(st.shadows);
         st.mono = self.mono.unwrap_or(st.mono);
         st.density = self.density.unwrap_or(st.density);
+        st.font_size = self.font_size.unwrap_or(st.font_size);
     }
 
     fn from_value(v: &Value) -> Result<StyleDef, String> {
@@ -465,6 +480,18 @@ impl StyleDef {
                     s.density = Some(x.as_str().and_then(Density::named).ok_or_else(|| {
                         format!("style.density must be compact, regular or comfortable, got {x}")
                     })?)
+                }
+                "font_size" => {
+                    s.font_size = Some(
+                        x.as_u64()
+                            .and_then(|n| u32::try_from(n).ok())
+                            .filter(|n| (10..=24).contains(n))
+                            .ok_or_else(|| {
+                                format!(
+                                    "style.font_size must be a whole number from 10 to 24, got {x}"
+                                )
+                            })?,
+                    )
                 }
                 other => {
                     return Err(format!(
@@ -535,6 +562,7 @@ fn builtin(name: &str) -> Theme {
             shadows: false,
             mono: false,
             density: Density::Regular,
+            font_size: 14,
         },
         font_sans: "",
         font_mono: "",
@@ -974,7 +1002,7 @@ mod tests {
             let s = def.style;
             assert!(s.radius.is_some() && s.borders.is_some() && s.bezels.is_some());
             assert!(s.grid.is_some() && s.shadows.is_some() && s.density.is_some());
-            assert!(s.mono.is_some() && s.preset.is_none());
+            assert!(s.mono.is_some() && s.font_size.is_some() && s.preset.is_none());
             assert!(def.dark.is_some() && def.font_sans.is_some() && def.font_mono.is_some());
         }
     }
@@ -1030,7 +1058,7 @@ mod tests {
         let u = ui(concat!(
             "[ui]\ntheme = \"flat\"\n",
             "[ui.themes.flat]\nbase = \"light\"\naccent = \"#FF0000\"\nfont_mono = \"Iosevka\"\n",
-            "[ui.themes.flat.style]\nradius = 0\nbezels = false\ngrid = false\n",
+            "[ui.themes.flat.style]\nradius = 0\nbezels = false\ngrid = false\nfont_size = 18\n",
         ));
         let r = resolve_in(&u, true, &no_env);
         assert_eq!(r.error, None);
@@ -1046,6 +1074,7 @@ mod tests {
             (0, false, false)
         );
         assert!(t.style.borders && t.style.shadows);
+        assert_eq!(t.style.font_size, 18);
     }
 
     #[test]
@@ -1053,12 +1082,13 @@ mod tests {
         let u = ui(concat!(
             "[ui]\ntheme = \"flat\"\n",
             "[ui.themes.flat.style]\nradius = 0\ngrid = false\n",
-            "[ui.style]\nradius = 4\ngrid = \"on\"\nshadows = \"off\"\ndensity = \"compact\"\n",
+            "[ui.style]\nradius = 4\ngrid = \"on\"\nshadows = \"off\"\ndensity = \"compact\"\nfont_size = 20\n",
         ));
         let s = resolve_in(&u, true, &no_env).theme.style;
         assert_eq!(s.radius, 4);
         assert!(s.grid && !s.shadows && s.borders);
         assert_eq!(s.density, Density::Compact);
+        assert_eq!(s.font_size, 20);
     }
 
     #[test]

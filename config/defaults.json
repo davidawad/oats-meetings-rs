@@ -331,6 +331,7 @@
       "bezels": "theme",
       "borders": "theme",
       "density": "theme",
+      "font_size": 14,
       "grid": "theme",
       "mono": "theme",
       "preset": "none",

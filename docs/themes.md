@@ -25,9 +25,10 @@ active) and every `ui.themes` entry.
 
 ## Application icon: `ui.icon`
 
-`ui.icon = "theme"` (the default) recolours the bundled `assets/icon/AppIcon.png` design with the
-resolved theme's `bg`, `accent` and `text` tokens. It updates with the window theme, including
-Omarchy colour-file changes. `ui.icon = "default"` keeps the bundled blue icon, and any other value
+`ui.icon = "theme"` (the default) renders the same `oats_` wordmark shown at the top-left of the
+window, using the active chrome font, `text` for its letters, `accent` for its underscore, and the
+theme's `bg` and grid behind it. It updates with the window theme, including
+Omarchy colour-file changes. `ui.icon = "default"` keeps the bundled default-theme wordmark, and any other value
 is read as a PNG file path. The selected icon is used by the macOS Dock and Cmd-Tab switcher, the
 Linux X11 window and hicolor desktop icon, and the tray. On Linux the icon is written to
 `~/.local/share/icons/hicolor/256x256/apps/oats-meetings-rs.png` (or `$XDG_DATA_HOME/icons/...`);
@@ -56,8 +57,9 @@ borders = false           # hairline outlines on panels, controls, rows
 bezels = false            # card frames and inset panels (fill + outline + corners)
 grid = false              # the drafting-table grid behind the content
 shadows = false           # menu and popover drop shadows
-mono = true               # the chrome (labels, buttons, tabs, transcript) in font_mono
-density = "compact"       # compact (13px) | regular (14px) | comfortable (15px) base text
+mono = true               # the chrome, wordmark and icon in font_mono
+density = "compact"       # adjust base text by -1px | 0px | +1px
+font_size = 14            # base text size in px (10..24); scales the wordmark and icon too
 ```
 
 Tokens a theme leaves unset are its base's. A translucent `#RRGGBBAA` token is composited over the
@@ -86,7 +88,10 @@ theme's `bg` (the grid and the shadow keep their alpha).
 `ui.style.preset` (`none`, `omarchy`), `ui.style.radius` (-1 keeps the theme's, 0..32 px),
 `borders`, `bezels`, `grid`, `shadows`, `mono` (`theme`, `on`, `off`, or boolean / text `true` and
 `false` aliases for `on` and `off`) and `density` (`theme`,
-`compact`, `regular`, `comfortable`). Order: the base theme's `[style]`, then the chosen theme's
+`compact`, `regular`, `comfortable`, adjusting the base size by -1px, 0px or +1px), and
+`font_size` (10..24 px). `font_size` defaults to 14px;
+the wordmark and icon scale proportionally from the current 20px wordmark size. Order: the base
+theme's `[style]`, then the chosen theme's
 (its `preset` first, then its other keys), then `ui.style` (its `preset` first, then each key not
 `theme`).
 

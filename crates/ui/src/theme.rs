@@ -110,11 +110,17 @@ pub fn emphasis() -> FontWeight {
 
 /// The base text size for the theme's density.
 pub fn text_size(t: &Theme) -> Pixels {
-    px(match t.style.density {
-        Density::Compact => 13.,
-        Density::Regular => 14.,
-        Density::Comfortable => 15.,
-    })
+    let density_adjustment = match t.style.density {
+        Density::Compact => -1.,
+        Density::Regular => 0.,
+        Density::Comfortable => 1.,
+    };
+    px(t.style.font_size as f32 + density_adjustment)
+}
+
+/// The sidebar wordmark size: 20px at the default 14px base text size.
+pub fn wordmark_size(t: &Theme) -> Pixels {
+    px(t.style.font_size as f32 * 20. / 14.)
 }
 
 /// Corner sizes, each a fixed share of the theme's radius (the card radius, 10 in the built-ins):
@@ -303,6 +309,8 @@ mod tests {
         t.style.density = Density::Compact;
         assert_eq!(hairline(&t), px(0.));
         assert_eq!(text_size(&t), px(13.));
+        t.style.font_size = 18;
+        assert_eq!(text_size(&t), px(17.));
     }
 
     #[test]

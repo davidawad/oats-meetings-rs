@@ -43,3 +43,4 @@ grid = true
 shadows = true
 mono = false
 density = "regular"
+font_size = 14

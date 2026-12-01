@@ -729,9 +729,10 @@ impl MainWindow {
                     .px(px(10.))
                     .pt(px(2.))
                     .pb(px(14.))
-                    .font_family(theme::mono())
-                    .text_size(px(20.))
+                    .font_family(theme::sans())
+                    .text_size(theme::wordmark_size(&t))
                     .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(t.text))
                     .child("oats")
                     // The underscore keeps its place here; the `Cursor` view over the slot draws
                     // it, so a blink repaints it alone (dot-4uzgol.133).

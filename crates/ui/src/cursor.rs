@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use gpui::{div, prelude::*, px, rgb, Context, Entity, FontWeight, Window};
+use gpui::{div, prelude::*, rgb, Context, Entity, FontWeight, Window};
 
 use crate::theme;
 
@@ -76,8 +76,8 @@ impl Render for Cursor {
         // The wordmark's text style: the view is laid out on its own, not inside the rail.
         div()
             .size_full()
-            .font_family(theme::mono())
-            .text_size(px(20.))
+            .font_family(theme::sans())
+            .text_size(theme::wordmark_size(&t))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(t.accent))
             .when(!self.on, |d| d.invisible())

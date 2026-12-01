@@ -602,8 +602,10 @@ window-toggle = "mod-shift-w"
 bezels = "theme"
 # Hairline outlines on panels, controls and rows: on, off, or theme to keep the theme's.
 borders = "theme"
-# Base text size: compact (13px), regular (14px), comfortable (15px), or theme to keep the theme's.
+# Adjust the base text size by -1px (compact), 0px (regular), or +1px (comfortable), or keep the theme's.
 density = "theme"
+# Base UI text size in pixels; the sidebar oats_ wordmark scales with it.
+font_size = 14
 # The drafting-table grid behind the content: on, off, or theme to keep the theme's.
 grid = "theme"
 # Draw the window's chrome (labels, buttons, tabs, transcript) in the theme's mono font instead of its sans: on, off, or theme to keep the theme's.
@@ -631,5 +633,6 @@ shadows = "theme"
 # bezels = false            # no card frames
 # grid = false              # no drafting-table grid
 # shadows = false
-# mono = true               # the chrome in font_mono
+# mono = true               # the chrome, wordmark and icon in font_mono
 # density = "compact"
+# font_size = 14           # base UI text size in px; the wordmark scales with it

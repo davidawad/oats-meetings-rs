@@ -312,6 +312,8 @@ pub struct UiStyle {
     /// The mono font for the window's chrome (labels, buttons, tabs), not only for code.
     pub mono: StyleSwitch,
     pub density: StyleDensity,
+    /// Base UI text size in pixels.
+    pub font_size: u32,
 }
 
 /// `ui.style.preset` and a theme's `[style] preset` (`crate::theme::preset_style`).

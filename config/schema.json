@@ -2847,7 +2847,7 @@
             },
             "density": {
               "default": "theme",
-              "description": "Base text size: compact (13px), regular (14px), comfortable (15px), or theme to keep the theme's.",
+              "description": "Adjust the base text size by -1px (compact), 0px (regular), or +1px (comfortable), or keep the theme's.",
               "enum": [
                 "theme",
                 "compact",
@@ -2855,6 +2855,15 @@
                 "comfortable"
               ],
               "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "font_size": {
+              "default": 14,
+              "description": "Base UI text size in pixels; the sidebar oats_ wordmark scales with it.",
+              "maximum": 24,
+              "minimum": 10,
+              "type": "integer",
               "x-reload": "live",
               "x-ui": true
             },
@@ -3117,6 +3126,11 @@
                       "comfortable"
                     ],
                     "type": "string"
+                  },
+                  "font_size": {
+                    "maximum": 24,
+                    "minimum": 10,
+                    "type": "integer"
                   },
                   "grid": {
                     "type": "boolean"

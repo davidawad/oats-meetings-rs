@@ -1,7 +1,7 @@
 # Packaging
 
-Icon: `assets/icon/AppIcon.png` (1024px) and `AppIcon.svg` are the blueprint "icon A" (David, 2026-10-30;
-the upstream OpenOats icon is gone). Committed `assets/icon/hicolor/` holds sips-made Linux PNGs. `ci/icons.sh`
+Icon: `assets/icon/AppIcon.png` (1024px) and `AppIcon.svg` are the default-theme `oats_` wordmark.
+Committed `assets/icon/hicolor/` holds Linux PNGs. `ci/icons.sh`
 verifies the PNG sha256 and derives hicolor PNGs, the macOS iconset inputs and a Windows `.ico` into
 `assets/icon/derived/` (gitignored).
 
