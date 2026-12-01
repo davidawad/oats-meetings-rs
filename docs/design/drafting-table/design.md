@@ -58,6 +58,8 @@ Motion: only the recording lamp pulse (1.6s, skip if reduced motion) and toggle 
 - Buttons: 32px, 7px radius, 1px line2 border, surface fill. `pri` = accent fill. `dng` = err text and err-tinted border. `sm` = 26px.
 
 ## GPUI implementation notes
+Since dot-4uzgol.126 the palettes below are the built-in theme files `crates/core/themes/{dark,light}.toml`, and radius, borders, bezels, grid, shadows and fonts are theme style keys too: see docs/themes.md. The notes that follow describe the original wiring.
+
 Define tokens as `const` u32 and pick a palette by theme struct (`struct Theme { bg: u32, ... }`, `Theme::dark()`, `Theme::light()`) stored in a `Global`, so `rgb(theme.bg)` replaces the current BG/PANEL/FG/DIM/ACCENT constants in `view.rs`. Alpha tokens: `rgba(0x5C9DF512)` (0xRRGGBBAA; 0.07 alpha is 0x12).
 
 Fonts: bundle the OTFs and register with `cx.text_system().add_fonts(vec![Cow::Borrowed(include_bytes!(...))])`. Then `.font_family("IBM Plex Sans")` on the root div and `.font_family("IBM Plex Mono")` on clock, timestamps, speaker ids, sizes. Set weights with `.font_weight(FontWeight::MEDIUM | SEMIBOLD)`. Sizes: `.text_size(px(17.))`; line height `.line_height(relative(1.5))`.

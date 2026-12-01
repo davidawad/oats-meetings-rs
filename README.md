@@ -22,6 +22,12 @@ without `sh`, build with `RUSTC_WRAPPER=""`. See [AGENTS.md](AGENTS.md#build-cac
 Every action is reachable from `oats-meetings-rs ctl` and, as MCP tools, from `oats-meetings-rs mcp`
 (stdio). See [docs/control.md](docs/control.md).
 
+## Themes
+
+`ui.theme` picks dark, light, system, `omarchy` (the active Omarchy theme, followed live), a
+`[ui.themes.<name>]` table or a theme `.toml` file; `ui.style` sets radius, borders, bezels, grid,
+shadows and density over any theme. See [docs/themes.md](docs/themes.md).
+
 ## Auto-stop and auto-start
 
 A recording stops by itself after `record.auto_stop.after` (default 5 minutes) of silence on both
