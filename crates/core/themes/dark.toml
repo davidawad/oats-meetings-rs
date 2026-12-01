@@ -1,0 +1,44 @@
+# The built-in dark theme: the drafting table's ink-blue palette
+# (docs/design/drafting-table/design.md). Built-in themes are parsed by the same loader as
+# [ui.themes.<name>] tables and theme files (docs/themes.md), and must set every token.
+mode = "dark"
+font_sans = "IBM Plex Sans"
+font_mono = "IBM Plex Mono"
+
+bg = "#0E1A2B"
+side = "#0A1423"
+surface = "#14233A"
+raised = "#1B2E4A"
+line = "#243A59"
+line2 = "#2F4B72"
+text = "#E8EFF8"
+dim = "#93A6BF"
+faint = "#62789A"
+accent = "#5C9DF5"
+accent_ink = "#06142A"
+accent_soft = "#16305A"
+rec = "#FF5A52"
+rec_soft = "#3A1A24"
+rec_line = "#8A3440"
+on_rec = "#FFFFFF"
+pause = "#F2B134"
+ok = "#4CC38A"
+warn = "#F2B134"
+warn_soft = "#33290F"
+err = "#FF7A72"
+toggle_off = "#2F4B72"
+knob = "#FFFFFF"
+you = "#78AEFF"
+remote_1 = "#F2B866"
+remote_2 = "#5ED3B9"
+remote_3 = "#C79BFF"
+grid = "#5C9DF512"
+shadow = "#00000059"
+
+[style]
+radius = 10
+borders = true
+bezels = true
+grid = true
+shadows = true
+density = "regular"

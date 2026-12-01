@@ -36,6 +36,26 @@ pub fn defaults_json() -> String {
     s
 }
 
+/// The commented example under `ui.themes` in `defaults.toml` (docs/themes.md has more).
+const THEMES_EXAMPLE: &str = r##"
+# A ui.themes example: uncomment it (at the end of a config file, after its other keys), drop
+# the `themes = {}` line under [ui] and set ui.theme = "flat" there.
+# [ui.themes.flat]
+# base = "dark"             # dark, light, omarchy or another ui.themes name
+# accent = "#E0A030"
+# accent_soft = "#3A2E14"
+# grid = "#E0A03010"        # #RRGGBBAA keeps the alpha
+# font_sans = "Inter"       # bundled IBM Plex when not installed
+# font_mono = "JetBrains Mono"
+# [ui.themes.flat.style]
+# radius = 0                # square corners
+# borders = true
+# bezels = false            # no card frames
+# grid = false              # no drafting-table grid
+# shadows = false
+# density = "compact"
+"##;
+
 fn toml_lit(v: &Value) -> String {
     match v {
         Value::Bool(b) => b.to_string(),
@@ -72,6 +92,7 @@ pub fn defaults_toml() -> String {
             ));
         }
     }
+    out.push_str(THEMES_EXAMPLE);
     out
 }
 
@@ -104,6 +125,11 @@ pub fn schema_json() -> String {
             Kind::Keys => {
                 leaf.insert("type".into(), json!("string"));
                 leaf.insert("x-kind".into(), json!("keys"));
+            }
+            Kind::Themes => {
+                leaf.insert("type".into(), json!("object"));
+                leaf.insert("x-kind".into(), json!("themes"));
+                leaf.insert("additionalProperties".into(), theme_schema());
             }
             Kind::Hooks => {
                 leaf.insert("type".into(), json!("array"));
@@ -162,6 +188,41 @@ pub fn schema_json() -> String {
     let mut s = serde_json::to_string_pretty(&sorted(&Value::Object(root))).expect("serializable");
     s.push('\n');
     s
+}
+
+/// One `[ui.themes.<name>]` table (`crate::theme::Def`).
+fn theme_schema() -> Value {
+    let colour = |doc: &str| {
+        json!({"type": "string", "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", "description": doc})
+    };
+    let switch = json!({"type": "boolean"});
+    let mut props = Map::new();
+    props.insert(
+        "base".into(),
+        json!({"type": "string", "description": "dark, light, omarchy or another ui.themes name; unset tokens are the base's"}),
+    );
+    props.insert("mode".into(), json!({"type": "string", "enum": ["dark", "light"]}));
+    props.insert("font_sans".into(), json!({"type": "string"}));
+    props.insert("font_mono".into(), json!({"type": "string"}));
+    for (t, doc) in crate::theme::TOKENS {
+        props.insert((*t).into(), colour(doc));
+    }
+    props.insert(
+        "style".into(),
+        json!({
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "radius": {"type": "integer", "minimum": 0, "maximum": crate::theme::radius_max()},
+                "borders": switch,
+                "bezels": switch,
+                "grid": switch,
+                "shadows": switch,
+                "density": {"type": "string", "enum": ["compact", "regular", "comfortable"]},
+            },
+        }),
+    );
+    json!({"type": "object", "additionalProperties": false, "properties": props})
 }
 
 /// Re-emit JSON text with every object's keys sorted (independent of serde_json's map type).

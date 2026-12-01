@@ -263,7 +263,13 @@ pub struct Ui {
     pub show_elapsed: bool,
     pub speaker_width: u32,
     pub start_hidden: bool,
-    pub theme: Theme,
+    /// `ui.theme`: a built-in (`system`, `dark`, `light`, `omarchy`), a `ui.themes` key or a
+    /// theme file's path (`crate::theme`).
+    pub theme: String,
+    pub themes: std::collections::BTreeMap<String, serde_json::Value>,
+    pub theme_poll: Dur,
+    pub style: UiStyle,
+    pub omarchy_colors: String,
     pub tick: Dur,
     pub tz: String,
     /// `ui.keys.<command>`: the command's shortcuts (`config::shortcut`), empty for none.
@@ -287,12 +293,35 @@ pub enum Monitor {
     Off,
 }
 
+/// `ui.style.*`: style switches that win over the theme's (`crate::theme::Style`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiStyle {
+    /// Card corner radius in pixels; -1 keeps the theme's.
+    pub radius: i64,
+    pub borders: StyleSwitch,
+    pub bezels: StyleSwitch,
+    pub grid: StyleSwitch,
+    pub shadows: StyleSwitch,
+    pub density: StyleDensity,
+}
+
+/// A `ui.style` switch: `theme` keeps the theme's choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Theme {
-    System,
-    Dark,
-    Light,
+pub enum StyleSwitch {
+    Theme,
+    On,
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StyleDensity {
+    Theme,
+    Compact,
+    Regular,
+    Comfortable,
 }
 
 /// `record.*`: recordings that stop and start by themselves (dot-4uzgol.110, `crate::autorec`).

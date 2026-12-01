@@ -1,0 +1,44 @@
+# The built-in light theme: the drafting table's paper palette
+# (docs/design/drafting-table/design.md). Built-in themes are parsed by the same loader as
+# [ui.themes.<name>] tables and theme files (docs/themes.md), and must set every token.
+mode = "light"
+font_sans = "IBM Plex Sans"
+font_mono = "IBM Plex Mono"
+
+bg = "#F4F7FB"
+side = "#E8EEF6"
+surface = "#FFFFFF"
+raised = "#EAF0F8"
+line = "#D2DCE9"
+line2 = "#B8C6D9"
+text = "#12233B"
+dim = "#52657F"
+faint = "#8393A9"
+accent = "#1E4D8C"
+accent_ink = "#FFFFFF"
+accent_soft = "#DCE8F8"
+rec = "#D12B2B"
+rec_soft = "#FBE3E1"
+rec_line = "#E7A3A0"
+on_rec = "#FFFFFF"
+pause = "#A56A00"
+ok = "#14804F"
+warn = "#8A5A00"
+warn_soft = "#FBF0D3"
+err = "#B3261E"
+toggle_off = "#9FB0C7"
+knob = "#FFFFFF"
+you = "#1E5BB8"
+remote_1 = "#A15C00"
+remote_2 = "#0B7F69"
+remote_3 = "#6B3FB5"
+grid = "#1E4D8C0F"
+shadow = "#00000059"
+
+[style]
+radius = 10
+borders = true
+bezels = true
+grid = true
+shadows = true
+density = "regular"

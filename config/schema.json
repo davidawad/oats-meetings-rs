@@ -2714,6 +2714,13 @@
           "x-reload": "live",
           "x-ui": false
         },
+        "omarchy_colors": {
+          "default": "",
+          "description": "The colors.toml ui.theme = \"omarchy\" reads; empty finds the active Omarchy theme: ~/.config/omarchy/current/theme/colors.toml, else the theme named in ~/.config/omarchy/current/theme.name under ~/.config/omarchy/themes or $OMARCHY_PATH/themes.",
+          "type": "string",
+          "x-reload": "live",
+          "x-ui": true
+        },
         "quit_timeout": {
           "default": "5s",
           "description": "How long after ctl quit the app waits for the GUI to exit before it exits the process itself.",
@@ -2758,17 +2765,309 @@
           "x-reload": "lock",
           "x-ui": true
         },
+        "style": {
+          "additionalProperties": false,
+          "properties": {
+            "bezels": {
+              "default": "theme",
+              "description": "Bezels: card frames and inset panels (a filled, outlined, rounded surface). off lays their content straight on the window. theme keeps the theme's.",
+              "enum": [
+                "theme",
+                "on",
+                "off"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "borders": {
+              "default": "theme",
+              "description": "Hairline outlines on panels, controls and rows: on, off, or theme to keep the theme's.",
+              "enum": [
+                "theme",
+                "on",
+                "off"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "density": {
+              "default": "theme",
+              "description": "Base text size: compact (13px), regular (14px), comfortable (15px), or theme to keep the theme's.",
+              "enum": [
+                "theme",
+                "compact",
+                "regular",
+                "comfortable"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "grid": {
+              "default": "theme",
+              "description": "The drafting-table grid behind the content: on, off, or theme to keep the theme's.",
+              "enum": [
+                "theme",
+                "on",
+                "off"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "radius": {
+              "default": -1,
+              "description": "Corner radius of cards in pixels (controls and marks scale with it); 0 is square, -1 keeps the theme's.",
+              "maximum": 32,
+              "minimum": -1,
+              "type": "integer",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "shadows": {
+              "default": "theme",
+              "description": "Drop shadows under menus and popovers: on, off, or theme to keep the theme's.",
+              "enum": [
+                "theme",
+                "on",
+                "off"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            }
+          },
+          "type": "object"
+        },
         "theme": {
           "default": "system",
-          "description": "Window colours: dark (ink blue), light (paper), or system to follow the OS appearance.",
-          "enum": [
-            "system",
-            "dark",
-            "light"
-          ],
+          "description": "Window theme: dark (ink blue), light (paper), system (dark or light following the OS appearance), omarchy (the active Omarchy theme's colors.toml, re-read when it changes), the name of a [ui.themes.<name>] table, or the path of a theme .toml file (re-read when it changes). A theme that cannot be read falls back to the OS-matching built-in. docs/themes.md lists the tokens.",
           "type": "string",
           "x-reload": "live",
           "x-ui": true
+        },
+        "theme_poll": {
+          "default": "1s",
+          "description": "How often the window checks the theme's files (the Omarchy colors.toml, a theme .toml) for a change to re-theme live.",
+          "format": "duration",
+          "pattern": "^[0-9]+(ms|s|m|h|d)$",
+          "type": "string",
+          "x-kind": "duration",
+          "x-max": "1m",
+          "x-max-ms": 60000,
+          "x-min": "100ms",
+          "x-min-ms": 100,
+          "x-reload": "live",
+          "x-ui": false
+        },
+        "themes": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "accent": {
+                "description": "primary buttons, focus, selection bar",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "accent_ink": {
+                "description": "text on the accent colour",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "accent_soft": {
+                "description": "selected rows, accent tags",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "base": {
+                "description": "dark, light, omarchy or another ui.themes name; unset tokens are the base's",
+                "type": "string"
+              },
+              "bg": {
+                "description": "window background",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "dim": {
+                "description": "secondary text",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "err": {
+                "description": "errors, danger buttons",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "faint": {
+                "description": "tertiary text, section labels",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "font_mono": {
+                "type": "string"
+              },
+              "font_sans": {
+                "type": "string"
+              },
+              "grid": {
+                "description": "drafting-table grid lines (alpha kept)",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "knob": {
+                "description": "the toggle knob",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "line": {
+                "description": "hairlines and panel outlines",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "line2": {
+                "description": "control outlines",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "dark",
+                  "light"
+                ],
+                "type": "string"
+              },
+              "ok": {
+                "description": "healthy state, level meters",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "on_rec": {
+                "description": "text on the record button",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "pause": {
+                "description": "paused state",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "raised": {
+                "description": "hovered rows, tags, menus",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "rec": {
+                "description": "the record button and recording edge",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "rec_line": {
+                "description": "recording outlines",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "rec_soft": {
+                "description": "error banner background",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "remote_1": {
+                "description": "first remote speaker colour",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "remote_2": {
+                "description": "second remote speaker colour",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "remote_3": {
+                "description": "third remote speaker colour",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "shadow": {
+                "description": "menu shadow (alpha kept)",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "side": {
+                "description": "sidebar (tab rail) background",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "style": {
+                "additionalProperties": false,
+                "properties": {
+                  "bezels": {
+                    "type": "boolean"
+                  },
+                  "borders": {
+                    "type": "boolean"
+                  },
+                  "density": {
+                    "enum": [
+                      "compact",
+                      "regular",
+                      "comfortable"
+                    ],
+                    "type": "string"
+                  },
+                  "grid": {
+                    "type": "boolean"
+                  },
+                  "radius": {
+                    "maximum": 32,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "shadows": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "surface": {
+                "description": "cards, panels, inputs",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "text": {
+                "description": "body text",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "toggle_off": {
+                "description": "a switched-off toggle",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "warn": {
+                "description": "warnings",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "warn_soft": {
+                "description": "warning banner background",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              },
+              "you": {
+                "description": "the mic side's speaker colour",
+                "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "default": {},
+          "description": "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as \"#RRGGBB\" or \"#RRGGBBAA\" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (radius a number, the switches true or false). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
+          "type": "object",
+          "x-kind": "themes",
+          "x-reload": "live",
+          "x-ui": false
         },
         "tick": {
           "default": "100ms",

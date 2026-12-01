@@ -504,6 +504,8 @@ meter_steps = 60
 monitor = "window_visible"
 # How long the input monitor waits before it tries a device that failed to open again (a config change retries at once).
 monitor_retry = "30s"
+# The colors.toml ui.theme = "omarchy" reads; empty finds the active Omarchy theme: ~/.config/omarchy/current/theme/colors.toml, else the theme named in ~/.config/omarchy/current/theme.name under ~/.config/omarchy/themes or $OMARCHY_PATH/themes.
+omarchy_colors = ""
 # How long after ctl quit the app waits for the GUI to exit before it exits the process itself.
 quit_timeout = "5s"
 # Show the record strip (state, clock, level meters, Start, Pause / Resume and Stop) on the Live tab.
@@ -514,8 +516,12 @@ show_elapsed = true
 speaker_width = 96
 # Start with the main window closed (tray / ctl window-show opens it); off opens it at launch.
 start_hidden = false
-# Window colours: dark (ink blue), light (paper), or system to follow the OS appearance.
+# Window theme: dark (ink blue), light (paper), system (dark or light following the OS appearance), omarchy (the active Omarchy theme's colors.toml, re-read when it changes), the name of a [ui.themes.<name>] table, or the path of a theme .toml file (re-read when it changes). A theme that cannot be read falls back to the OS-matching built-in. docs/themes.md lists the tokens.
 theme = "system"
+# How often the window checks the theme's files (the Omarchy colors.toml, a theme .toml) for a change to re-theme live.
+theme_poll = "1s"
+# Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as "#RRGGBB" or "#RRGGBBAA" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (radius a number, the switches true or false). Pick one with ui.theme = "<name>". ctl config-set ui.themes.<name>.<token> edits one entry.
+themes = {}
 # How often the window re-reads the engine state (window visibility, capture hiding, tray).
 tick = "100ms"
 # IANA zone the window shows meeting times in, labelled with its abbreviation; empty is the system zone (TZ, else the OS setting).
@@ -584,3 +590,34 @@ window-hide = "mod-w"
 window-show = "mod-shift-o"
 # Show or hide the window. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 window-toggle = "mod-shift-w"
+
+[ui.style]
+# Bezels: card frames and inset panels (a filled, outlined, rounded surface). off lays their content straight on the window. theme keeps the theme's.
+bezels = "theme"
+# Hairline outlines on panels, controls and rows: on, off, or theme to keep the theme's.
+borders = "theme"
+# Base text size: compact (13px), regular (14px), comfortable (15px), or theme to keep the theme's.
+density = "theme"
+# The drafting-table grid behind the content: on, off, or theme to keep the theme's.
+grid = "theme"
+# Corner radius of cards in pixels (controls and marks scale with it); 0 is square, -1 keeps the theme's.
+radius = -1
+# Drop shadows under menus and popovers: on, off, or theme to keep the theme's.
+shadows = "theme"
+
+# A ui.themes example: uncomment it (at the end of a config file, after its other keys), drop
+# the `themes = {}` line under [ui] and set ui.theme = "flat" there.
+# [ui.themes.flat]
+# base = "dark"             # dark, light, omarchy or another ui.themes name
+# accent = "#E0A030"
+# accent_soft = "#3A2E14"
+# grid = "#E0A03010"        # #RRGGBBAA keeps the alpha
+# font_sans = "Inter"       # bundled IBM Plex when not installed
+# font_mono = "JetBrains Mono"
+# [ui.themes.flat.style]
+# radius = 0                # square corners
+# borders = true
+# bezels = false            # no card frames
+# grid = false              # no drafting-table grid
+# shadows = false
+# density = "compact"

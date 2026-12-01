@@ -216,9 +216,25 @@ fn order_fields(item: &mut Yaml) {
 
 /// Set `key` (dotted) in a TOML document, keeping every comment and the layout around it.
 fn set_in_doc(doc: &mut toml_edit::DocumentMut, key: &str, value: &Value) -> Result<()> {
-    use toml_edit::{Item, Table, TableLike};
+    use toml_edit::Item;
     if let Value::Array(items) = value {
         return set_tables_in_doc(doc, key, items);
+    }
+    let parts: Vec<&str> = key.split('.').collect();
+    let (leaf, parents) = parts.split_last().expect("non-empty key");
+    if let Value::Object(m) = value {
+        // A whole table (`ui.themes`): written as `[ui.themes.<name>]` sections, removed when empty.
+        let cur = table_at(doc, parents)?;
+        if m.is_empty() {
+            cur.remove(leaf);
+            return Ok(());
+        }
+        let bad = |e: String| ConfigError::new("type_mismatch", format!("'{key}': {e}"));
+        let tv: toml::Value = serde_json::from_value(value.clone()).map_err(|e| bad(e.to_string()))?;
+        let text = toml::to_string(&tv).map_err(|e| bad(e.to_string()))?;
+        let one: toml_edit::DocumentMut = text.parse().map_err(|e| bad(format!("{e}")))?;
+        cur.insert(leaf, Item::Table(unplace(one.as_table())));
+        return Ok(());
     }
     let new_val: toml_edit::Value = match value {
         Value::Bool(b) => (*b).into(),
@@ -231,8 +247,26 @@ fn set_in_doc(doc: &mut toml_edit::DocumentMut, key: &str, value: &Value) -> Res
             ))
         }
     };
-    let parts: Vec<&str> = key.split('.').collect();
-    let (leaf, parents) = parts.split_last().expect("non-empty key");
+    let cur = table_at(doc, parents)?;
+    match cur.get_mut(leaf) {
+        Some(Item::Value(old)) => {
+            let mut nv = new_val;
+            *nv.decor_mut() = old.decor().clone();
+            *old = nv;
+        }
+        _ => {
+            cur.insert(leaf, Item::Value(new_val));
+        }
+    }
+    Ok(())
+}
+
+/// The table at dotted `parents` in `doc`, made (implicit, so no empty header) where missing.
+fn table_at<'d>(
+    doc: &'d mut toml_edit::DocumentMut,
+    parents: &[&str],
+) -> Result<&'d mut dyn toml_edit::TableLike> {
+    use toml_edit::{Item, Table, TableLike};
     let mut cur: &mut dyn TableLike = doc.as_table_mut();
     for part in parents {
         if !cur.contains_key(part) {
@@ -250,17 +284,7 @@ fn set_in_doc(doc: &mut toml_edit::DocumentMut, key: &str, value: &Value) -> Res
                 )
             })?;
     }
-    match cur.get_mut(leaf) {
-        Some(Item::Value(old)) => {
-            let mut nv = new_val;
-            *nv.decor_mut() = old.decor().clone();
-            *old = nv;
-        }
-        _ => {
-            cur.insert(leaf, Item::Value(new_val));
-        }
-    }
-    Ok(())
+    Ok(cur)
 }
 
 /// `t` with no document positions on it or its sub-tables (a `[hooks.match]`), so each sub-table
@@ -268,6 +292,8 @@ fn set_in_doc(doc: &mut toml_edit::DocumentMut, key: &str, value: &Value) -> Res
 /// parsed in would sort it among the user file's tables instead.
 fn unplace(t: &toml_edit::Table) -> toml_edit::Table {
     let mut n = toml_edit::Table::new();
+    // A table of tables only (`[ui.themes]` over `[ui.themes.mine]`) gets no header of its own.
+    n.set_implicit(!t.is_empty() && t.iter().all(|(_, i)| i.is_table()));
     for (k, item) in t.iter() {
         let item = match item {
             toml_edit::Item::Table(s) => toml_edit::Item::Table(unplace(s)),

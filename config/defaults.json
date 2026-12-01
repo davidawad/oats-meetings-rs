@@ -318,12 +318,23 @@
     "meter_steps": 60,
     "monitor": "window_visible",
     "monitor_retry": "30s",
+    "omarchy_colors": "",
     "quit_timeout": "5s",
     "record_controls": true,
     "show_elapsed": true,
     "speaker_width": 96,
     "start_hidden": false,
+    "style": {
+      "bezels": "theme",
+      "borders": "theme",
+      "density": "theme",
+      "grid": "theme",
+      "radius": -1,
+      "shadows": "theme"
+    },
     "theme": "system",
+    "theme_poll": "1s",
+    "themes": {},
     "tick": "100ms",
     "tz": ""
   }

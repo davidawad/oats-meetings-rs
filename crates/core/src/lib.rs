@@ -19,6 +19,7 @@ pub mod sessions;
 pub mod speakers;
 pub mod stt;
 pub mod templates;
+pub mod theme;
 
 pub const APP_NAME: &str = "oats-meetings-rs";
 

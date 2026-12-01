@@ -101,6 +101,8 @@ fn samples(k: &oats_core::config::keys::Key, dir: &Path) -> Vec<Value> {
             json!(r#"[{"name":"mac","kind":"eventkit","account":"me@example.com"}]"#),
             json!(r#"[{"name":"ics","kind":"ics","feeds":["a"],"enabled":false}]"#),
         ],
+        // A theme name the config knows; a file path is checked when drawn.
+        Kind::Str if k.path == "ui.theme" => vec![json!("dark"), json!("~/themes/paper.toml")],
         Kind::Str if k.path == "ics.default_tz" => vec![json!("Europe/Paris"), json!("Asia/Tokyo")],
         // A host with an audio stack vetoes a device name it does not have, so only "" is safe here;
         // the veto itself is tested in record.rs with a fake backend.
@@ -112,6 +114,10 @@ fn samples(k: &oats_core::config::keys::Key, dir: &Path) -> Vec<Value> {
         Kind::Str => vec![json!("sample-x"), json!("sample-y")],
         // No default uses alt, so these clash with no other command; empty disables it.
         Kind::Keys => vec![json!("mod-alt-1, alt-shift-f12"), json!("")],
+        Kind::Themes => vec![
+            json!({"flat": {"base": "light", "accent": "#FF0000", "style": {"radius": 0}}}),
+            json!({"a": {"mode": "dark"}, "b": {"base": "a", "grid": "#FFFFFF10"}}),
+        ],
         Kind::Hooks => vec![
             json!([{"name": "done", "event": "record.stop", "command": ["true"]}]),
             json!([{"event": "notes.generated", "command": ["echo hi"], "shell": true,

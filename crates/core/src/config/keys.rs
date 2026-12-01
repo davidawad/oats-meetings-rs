@@ -23,6 +23,9 @@ pub enum Kind {
     Keys,
     /// The `[[hooks]]` array of tables (`crate::hooks::Hook`), empty for none.
     Hooks,
+    /// The `[ui.themes.<name>]` tables (`crate::theme::Def`), empty for none. The resolver keeps
+    /// the table whole rather than flattening it into keys.
+    Themes,
 }
 
 pub const MS: u64 = 1;
@@ -95,6 +98,8 @@ pub enum Def {
     D(u64),
     /// An empty array (the `[[hooks]]` list).
     Empty,
+    /// An empty table (`ui.themes`).
+    EmptyTable,
 }
 
 impl Def {
@@ -105,6 +110,7 @@ impl Def {
             Def::I(n) => Value::from(n),
             Def::D(ms) => Value::String(format_duration_ms(ms)),
             Def::Empty => Value::Array(vec![]),
+            Def::EmptyTable => Value::Object(serde_json::Map::new()),
         }
     }
 }
@@ -175,7 +181,9 @@ pub const ICS_ALL_DAY: &[&str] = &["include", "exclude"];
 pub const DELETE_MODES: &[&str] = &["trash", "remove"];
 pub const SECRETS_BACKENDS: &[&str] = &["env", "keyring", "env-then-keyring"];
 pub const HIDE_METHODS: &[&str] = &["none", "sharing_type", "display_affinity"];
-pub const UI_THEMES: &[&str] = &["system", "dark", "light"];
+/// `ui.style.*` switches: `theme` leaves the choice to the theme.
+pub const UI_STYLE_SWITCH: &[&str] = &["theme", "on", "off"];
+pub const UI_STYLE_DENSITY: &[&str] = &["theme", "compact", "regular", "comfortable"];
 pub const UI_MONITOR: &[&str] = &["window_visible", "always", "off"];
 pub const RECORD_AUTO_START_SOURCES: &[&str] = &["speaker", "mic", "either"];
 
@@ -591,10 +599,82 @@ pub const KEYS: &[Key] = &[
     },
     Key {
         path: "ui.theme",
-        kind: Kind::Enum(UI_THEMES),
+        kind: Kind::Str,
         default: Def::S("system"),
-        doc: "Window colours: dark (ink blue), light (paper), or system to follow the OS appearance.",
+        doc: "Window theme: dark (ink blue), light (paper), system (dark or light following the OS appearance), omarchy (the active Omarchy theme's colors.toml, re-read when it changes), the name of a [ui.themes.<name>] table, or the path of a theme .toml file (re-read when it changes). A theme that cannot be read falls back to the OS-matching built-in. docs/themes.md lists the tokens.",
         ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.themes",
+        kind: Kind::Themes,
+        default: Def::EmptyTable,
+        doc: "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as \"#RRGGBB\" or \"#RRGGBBAA\" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (radius a number, the switches true or false). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
+        ui: false,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.style.radius",
+        kind: Kind::Int { min: -1, max: 32 },
+        default: Def::I(-1),
+        doc: "Corner radius of cards in pixels (controls and marks scale with it); 0 is square, -1 keeps the theme's.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.style.borders",
+        kind: Kind::Enum(UI_STYLE_SWITCH),
+        default: Def::S("theme"),
+        doc: "Hairline outlines on panels, controls and rows: on, off, or theme to keep the theme's.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.style.bezels",
+        kind: Kind::Enum(UI_STYLE_SWITCH),
+        default: Def::S("theme"),
+        doc: "Bezels: card frames and inset panels (a filled, outlined, rounded surface). off lays their content straight on the window. theme keeps the theme's.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.style.grid",
+        kind: Kind::Enum(UI_STYLE_SWITCH),
+        default: Def::S("theme"),
+        doc: "The drafting-table grid behind the content: on, off, or theme to keep the theme's.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.style.shadows",
+        kind: Kind::Enum(UI_STYLE_SWITCH),
+        default: Def::S("theme"),
+        doc: "Drop shadows under menus and popovers: on, off, or theme to keep the theme's.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.style.density",
+        kind: Kind::Enum(UI_STYLE_DENSITY),
+        default: Def::S("theme"),
+        doc: "Base text size: compact (13px), regular (14px), comfortable (15px), or theme to keep the theme's.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.omarchy_colors",
+        kind: Kind::Str,
+        default: Def::S(""),
+        doc: "The colors.toml ui.theme = \"omarchy\" reads; empty finds the active Omarchy theme: ~/.config/omarchy/current/theme/colors.toml, else the theme named in ~/.config/omarchy/current/theme.name under ~/.config/omarchy/themes or $OMARCHY_PATH/themes.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.theme_poll",
+        kind: Kind::Duration { min_ms: 100 * MS, max_ms: MIN },
+        default: Def::D(SEC),
+        doc: "How often the window checks the theme's files (the Omarchy colors.toml, a theme .toml) for a change to re-theme live.",
+        ui: false,
         reload: Reload::Live,
     },
     Key {
@@ -2264,7 +2344,7 @@ pub fn choices() -> Vec<(&'static str, Vec<String>)> {
         .filter_map(|k| match k.kind {
             Kind::Bool => Some((k.path, vec!["true".to_string(), "false".to_string()])),
             Kind::Enum(vs) => Some((k.path, vs.iter().map(|v| v.to_string()).collect())),
-            Kind::Str | Kind::Int { .. } | Kind::Duration { .. } | Kind::Keys | Kind::Hooks => None,
+            Kind::Str | Kind::Int { .. } | Kind::Duration { .. } | Kind::Keys | Kind::Hooks | Kind::Themes => None,
         })
         .collect()
 }

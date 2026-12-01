@@ -1112,6 +1112,14 @@ impl Engine {
     }
 
     fn coerce(key: &str, value: &Value) -> Result<Value> {
+        // `ui.themes.<name>.<token>`: one entry of a table key, typed by the theme loader.
+        if let Some((_, rest)) = crate::config::resolve::table_prefix(key) {
+            let rest = rest.split_once('.').map_or("", |(_, r)| r);
+            return Ok(match value {
+                Value::String(s) if rest.is_empty() => serde_json::from_str(s).unwrap_or(value.clone()),
+                _ => crate::theme::coerce_leaf(rest, value),
+            });
+        }
         let k = keys::find(key)
             .ok_or_else(|| crate::config::resolve::unknown_key(&format!("'{key}'"), key))?;
         Ok(match (k.kind, value) {
@@ -1130,6 +1138,8 @@ impl Engine {
             }
             // `ctl config-set hooks '[{...}]'` passes the list as JSON text.
             (Kind::Hooks, Value::String(s)) => serde_json::from_str(s).unwrap_or(value.clone()),
+            // `ctl config-set ui.themes '{"mine": {...}}'` too.
+            (Kind::Themes, Value::String(s)) => serde_json::from_str(s).unwrap_or(value.clone()),
             _ => value.clone(),
         })
     }
@@ -1202,10 +1212,17 @@ impl Engine {
     }
 
     fn get(&self, key: &str) -> Result<Value> {
-        self.snapshot()
-            .resolved
-            .flat
-            .get(key)
+        let snap = self.snapshot();
+        let flat = &snap.resolved.flat;
+        let found = match crate::config::resolve::table_prefix(key) {
+            // Inside a table key: walk its value (`ui.themes.mine.style.radius`).
+            Some((k, rest)) => rest
+                .split('.')
+                .try_fold(flat.get(k.path), |v, part| Some(v?.get(part)))
+                .flatten(),
+            None => flat.get(key),
+        };
+        found
             .cloned()
             .ok_or_else(|| crate::config::resolve::unknown_key(&format!("'{key}'"), key))
     }

@@ -21,9 +21,25 @@ pub const PACKS: &[(&str, &str)] = &[
 ];
 pub const AXES_JSON: &str = include_str!("../../../../config/axes.json");
 
+/// Whether `path` holds a whole table as one value (`ui.themes`) rather than a table of keys.
+pub fn is_table_key(path: &str) -> bool {
+    keys::find(path).is_some_and(|k| k.kind == Kind::Themes)
+}
+
+/// The table key `path` lies inside and the rest of the path: `ui.themes.mine.bg` is
+/// (`ui.themes`, `mine.bg`).
+pub fn table_prefix(path: &str) -> Option<(&'static keys::Key, &str)> {
+    KEYS.iter().filter(|k| k.kind == Kind::Themes).find_map(|k| {
+        path.strip_prefix(k.path)
+            .and_then(|r| r.strip_prefix('.'))
+            .filter(|r| !r.is_empty())
+            .map(|r| (k, r))
+    })
+}
+
 pub fn flatten(v: &Value, prefix: &str, out: &mut Flat) {
     match v {
-        Value::Object(m) => {
+        Value::Object(m) if !is_table_key(prefix) => {
             for (k, x) in m {
                 let p = if prefix.is_empty() {
                     k.clone()
@@ -130,10 +146,21 @@ pub fn validate_layer(flat: &Flat, layer: &str) -> Result<()> {
                     ));
                 }
             }
+            (Kind::Themes, Value::Object(m)) => {
+                for (name, def) in m {
+                    if let Err(e) = crate::theme::Def::from_value(def) {
+                        return Err(ConfigError::new(
+                            "invalid_value",
+                            format!("'{path}.{name}' in {layer}: {e}"),
+                        ));
+                    }
+                }
+            }
             (kind, other) => {
                 let want = match kind {
                     Kind::Bool => "boolean",
                     Kind::Hooks => "array of [[hooks]] tables",
+                    Kind::Themes => "table of [ui.themes.<name>] tables",
                     Kind::Int { .. } => "whole number",
                     Kind::Duration { .. } => "duration string like \"15s\"",
                     _ => "string",
@@ -260,6 +287,7 @@ impl Resolved {
             ));
         }
         crate::speakers::check(&cfg.speakers)?;
+        crate::theme::check(&cfg.ui).map_err(|e| ConfigError::new("invalid_combination", e))?;
         if let Some((k, a, b)) = super::shortcut::clash(
             cfg.ui
                 .keys
@@ -641,9 +669,14 @@ mod tests {
     fn every_non_choice_key_takes_a_string() {
         for k in KEYS.iter().filter(|k| k.kind == Kind::Str) {
             let (table, leaf) = k.path.rsplit_once('.').unwrap();
-            // `{n}`: the speakers.*.template keys need it.
-            let r = with_user(&format!("[{table}]\n{leaf} = \"x-value {{n}}\"\n")).unwrap();
-            assert_eq!(r.flat[k.path], Value::String("x-value {n}".into()));
+            // `{n}`: the speakers.*.template keys need it; ui.theme a theme or a theme file.
+            let v = if k.path == "ui.theme" {
+                "x-value {n}.toml"
+            } else {
+                "x-value {n}"
+            };
+            let r = with_user(&format!("[{table}]\n{leaf} = \"{v}\"\n")).unwrap();
+            assert_eq!(r.flat[k.path], Value::String(v.into()));
         }
     }
 
