@@ -2423,6 +2423,13 @@
           "x-reload": "live",
           "x-ui": false
         },
+        "icon": {
+          "default": "theme",
+          "description": "Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.",
+          "type": "string",
+          "x-reload": "live",
+          "x-ui": true
+        },
         "keys": {
           "additionalProperties": false,
           "properties": {

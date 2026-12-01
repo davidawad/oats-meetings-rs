@@ -19,6 +19,10 @@ pub trait TrayBackend {
     fn visible(&self) -> bool;
     /// Action ids clicked since the last call.
     fn take_clicks(&mut self) -> Vec<String>;
+    /// Replace the visible tray image after a theme or icon setting change.
+    fn update_icon(&mut self, _png: &[u8]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 pub struct TrayState {
@@ -123,16 +127,26 @@ pub mod native {
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
-    /// Icon A (assets/icon/AppIcon.png) downscaled to 32x32 raw RGBA (dot-4uzgol.12).
-    const GLYPH_RGBA: &[u8] = include_bytes!("../../../assets/icon/tray-32.rgba");
-
-    fn glyph() -> Result<Icon, String> {
-        Icon::from_rgba(GLYPH_RGBA.to_vec(), 32, 32).map_err(|e| e.to_string())
+    fn icon_from_png(png: &[u8]) -> Result<Icon, String> {
+        let image = image::load_from_memory(png)
+            .map_err(|error| error.to_string())?
+            .resize_exact(32, 32, image::imageops::FilterType::Lanczos3)
+            .to_rgba8();
+        Icon::from_rgba(image.into_raw(), 32, 32).map_err(|error| error.to_string())
     }
 
-    #[derive(Default)]
     pub struct Native {
         icon: Option<TrayIcon>,
+        png: Vec<u8>,
+    }
+
+    impl Default for Native {
+        fn default() -> Self {
+            Self {
+                icon: None,
+                png: include_bytes!("../../../assets/icon/AppIcon.png").to_vec(),
+            }
+        }
     }
 
     impl TrayBackend for Native {
@@ -148,7 +162,7 @@ pub mod native {
             let icon = TrayIconBuilder::new()
                 .with_menu(Box::new(menu))
                 .with_tooltip("Oats")
-                .with_icon(glyph()?)
+                .with_icon(icon_from_png(&self.png)?)
                 .build()
                 .map_err(|e| e.to_string())?;
             self.icon = Some(icon);
@@ -170,6 +184,15 @@ pub mod native {
             }
             out
         }
+
+        fn update_icon(&mut self, png: &[u8]) -> Result<(), String> {
+            self.png = png.to_vec();
+            if let Some(icon) = &self.icon {
+                icon.set_icon(Some(icon_from_png(png)?))
+                    .map_err(|error| error.to_string())?;
+            }
+            Ok(())
+        }
     }
 }
 
@@ -188,19 +211,37 @@ pub mod sni {
     pub struct Item {
         entries: Vec<Entry>,
         clicks: Clicks,
+        icon: Vec<ksni::Icon>,
     }
 
     impl Item {
-        pub fn new(entries: &[Entry]) -> Self {
-            Self {
+        pub fn new(entries: &[Entry], icon: &[u8]) -> Result<Self, String> {
+            Ok(Self {
                 entries: entries.to_vec(),
                 clicks: Clicks::default(),
-            }
+                icon: pixmap(icon)?,
+            })
         }
 
         fn push(&self, id: &str) {
             self.clicks.lock().unwrap().push(id.to_string());
         }
+    }
+
+    fn pixmap(png: &[u8]) -> Result<Vec<ksni::Icon>, String> {
+        let image = image::load_from_memory(png)
+            .map_err(|error| error.to_string())?
+            .resize_exact(16, 16, image::imageops::FilterType::Lanczos3)
+            .to_rgba8();
+        let data = image
+            .pixels()
+            .flat_map(|p| [p[3], p[0], p[1], p[2]])
+            .collect();
+        Ok(vec![ksni::Icon {
+            width: 16,
+            height: 16,
+            data,
+        }])
     }
 
     /// SNI labels treat `_` as a mnemonic marker; double it so labels show verbatim.
@@ -221,16 +262,9 @@ pub mod sni {
             ksni::Category::ApplicationStatus
         }
 
-        /// Same 16x16 placeholder glyph as tray-icon, in SNI's ARGB byte order (dot-4uzgol.10).
+        /// The active 16x16 icon in SNI's ARGB byte order.
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-            let data = (0..16 * 16)
-                .flat_map(|_| [0xffu8, 0x89, 0xb4, 0xfa])
-                .collect();
-            vec![ksni::Icon {
-                width: 16,
-                height: 16,
-                data,
-            }]
+            self.icon.clone()
         }
 
         fn tool_tip(&self) -> ksni::ToolTip {
@@ -262,15 +296,25 @@ pub mod sni {
         }
     }
 
-    #[derive(Default)]
     pub struct Sni {
         handle: Option<Handle<Item>>,
         clicks: Clicks,
+        icon_png: Vec<u8>,
+    }
+
+    impl Default for Sni {
+        fn default() -> Self {
+            Self {
+                handle: None,
+                clicks: Clicks::default(),
+                icon_png: include_bytes!("../../../assets/icon/AppIcon.png").to_vec(),
+            }
+        }
     }
 
     impl TrayBackend for Sni {
         fn show(&mut self, entries: &[Entry]) -> Result<(), String> {
-            let item = Item::new(entries);
+            let item = Item::new(entries, &self.icon_png)?;
             let clicks = item.clicks.clone();
             // Errors when there is no session bus or no StatusNotifierWatcher (no tray host).
             let handle = item
@@ -294,6 +338,15 @@ pub mod sni {
         fn take_clicks(&mut self) -> Vec<String> {
             std::mem::take(&mut *self.clicks.lock().unwrap())
         }
+
+        fn update_icon(&mut self, png: &[u8]) -> Result<(), String> {
+            self.icon_png = png.to_vec();
+            let icon = pixmap(png)?;
+            if let Some(handle) = &self.handle {
+                handle.update(|item| item.icon = icon);
+            }
+            Ok(())
+        }
     }
 
     impl Drop for Sni {
@@ -310,7 +363,11 @@ pub mod sni {
 
         #[test]
         fn menu_mirrors_the_tray_entries() {
-            let item = Item::new(model::TRAY);
+            let item = Item::new(
+                model::TRAY,
+                include_bytes!("../../../assets/icon/AppIcon.png"),
+            )
+            .expect("bundled icon decodes as a PNG");
             let menu = item.menu();
             assert_eq!(menu.len(), model::TRAY.len());
             for (m, e) in menu.iter().zip(model::TRAY) {
@@ -324,7 +381,11 @@ pub mod sni {
 
         #[test]
         fn menu_clicks_queue_their_action_ids() {
-            let mut item = Item::new(model::TRAY);
+            let mut item = Item::new(
+                model::TRAY,
+                include_bytes!("../../../assets/icon/AppIcon.png"),
+            )
+            .expect("bundled icon decodes as a PNG");
             let mut want = vec![];
             for (i, e) in model::TRAY.iter().enumerate() {
                 let Some(id) = e.action else { continue };
@@ -339,6 +400,7 @@ pub mod sni {
             let mut b = Sni {
                 handle: None,
                 clicks: item.clicks.clone(),
+                icon_png: include_bytes!("../../../assets/icon/AppIcon.png").to_vec(),
             };
             assert_eq!(b.take_clicks(), want);
             assert!(b.take_clicks().is_empty());
@@ -346,7 +408,12 @@ pub mod sni {
 
         #[test]
         fn icon_is_a_16px_argb_pixmap() {
-            let icons = Item::new(model::TRAY).icon_pixmap();
+            let icons = Item::new(
+                model::TRAY,
+                include_bytes!("../../../assets/icon/AppIcon.png"),
+            )
+            .expect("bundled icon decodes as a PNG")
+            .icon_pixmap();
             assert_eq!(
                 (icons[0].width, icons[0].height, icons[0].data.len()),
                 (16, 16, 16 * 16 * 4)

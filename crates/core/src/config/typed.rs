@@ -268,6 +268,8 @@ pub struct Ui {
     /// `ui.theme`: a built-in (`system`, `dark`, `light`, `omarchy`), a `ui.themes` key or a
     /// theme file's path (`crate::theme`).
     pub theme: String,
+    /// `ui.icon`: `theme`, `default`, or a PNG file path.
+    pub icon: String,
     pub themes: std::collections::BTreeMap<String, serde_json::Value>,
     pub theme_poll: Dur,
     pub style: UiStyle,

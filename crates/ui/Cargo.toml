@@ -13,6 +13,10 @@ serde_json.workspace = true
 raw-window-handle = "0.6"
 chrono.workspace = true
 chrono-tz.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13"
 
 # Native menubar / tray item. macOS / Windows use tray-icon; Linux / BSD speak StatusNotifierItem
 # over D-Bus with ksni (no gtk / libappindicator; zbus on async-io, already in the tree via GPUI),
@@ -25,8 +29,9 @@ ksni = { version = "0.3", default-features = false, features = ["async-io", "blo
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSImage"] }
 # NSRect for reading the window frame back (tests/macos_window_visible.rs); already in the tree via gpui_macos.
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSGeometry", "objc2-core-foundation"] }
 # Without font-kit gpui_macos installs NoopTextSystem: layout runs but no glyph is drawn
 # (dot-4uzgol.52). Linux has its own text system, so this is macOS only.
 gpui_platform = { workspace = true, features = ["font-kit"] }

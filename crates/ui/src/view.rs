@@ -35,6 +35,7 @@ pub(crate) const SYSTEM_DEVICE: &str = "audio.system.device";
 #[derive(Debug, Clone, PartialEq)]
 struct ThemeKey {
     theme: String,
+    icon: String,
     themes: BTreeMap<String, serde_json::Value>,
     style: oats_core::config::typed::UiStyle,
     omarchy: String,
@@ -1435,6 +1436,7 @@ impl MainWindow {
         let ui = &snap.config.ui;
         let key = ThemeKey {
             theme: ui.theme.clone(),
+            icon: ui.icon.clone(),
             themes: ui.themes.clone(),
             style: ui.style.clone(),
             omarchy: ui.omarchy_colors.clone(),
@@ -1452,6 +1454,7 @@ impl MainWindow {
             self.theme = t;
             self.theme_error = error;
             self.theme_key = Some(key);
+            crate::icon::apply(&ui.icon, self.theme, window);
         }
         theme::set(self.theme);
         if self.theme_watch.is_none() {

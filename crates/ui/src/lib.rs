@@ -5,6 +5,8 @@ pub mod combo;
 pub mod cursor;
 pub mod drive;
 pub mod host;
+pub mod icon;
+mod icon_render;
 pub mod kit;
 pub mod meters;
 pub mod model;

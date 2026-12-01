@@ -73,6 +73,7 @@ struct Host {
     tray_gate: tray::Gate,
     /// Tray entries as last shown; labels follow capture-hiding support.
     tray_entries: Vec<model::Entry>,
+    tray_icon_revision: Option<u64>,
     /// Capture-hiding support the menus were last built for.
     capture_supported: bool,
     /// `ui-*` requests from the engine (`ctl ui-select`, `ui-state`, `ui-invoke`).
@@ -373,6 +374,14 @@ fn tick(host: &Shared, cx: &mut App) {
     }
     let want = h.tray_state.wanted();
     let h = &mut *h;
+    if let Some((revision, png)) = crate::icon::active() {
+        if h.tray_icon_revision != Some(revision) {
+            if let Err(error) = h.tray.update_icon(&png) {
+                oats_core::elog!("oats-meetings-rs: tray icon: {error}");
+            }
+            h.tray_icon_revision = Some(revision);
+        }
+    }
     if let Some(why) = h.tray_gate.step(want, &mut *h.tray, &h.tray_entries) {
         oats_core::elog!("oats-meetings-rs: app.menubar is on but {why}");
     }
@@ -423,6 +432,7 @@ pub fn run_with(
         want_visible: false,
         tray_gate: tray::Gate::default(),
         tray_entries: model::entries(model::TRAY, capture_supported),
+        tray_icon_revision: None,
         capture_supported,
         port,
         launch_show: false,
@@ -593,6 +603,7 @@ mod tests {
             want_visible: false,
             tray_gate: tray::Gate::default(),
             tray_entries: model::entries(model::TRAY, engine.capture_hiding_supported()),
+            tray_icon_revision: None,
             capture_supported: engine.capture_hiding_supported(),
             port: Arc::default(),
             launch_show: false,
@@ -639,6 +650,7 @@ mod tests {
             want_visible: false,
             tray_gate: tray::Gate::default(),
             tray_entries: model::entries(model::TRAY, engine.capture_hiding_supported()),
+            tray_icon_revision: None,
             capture_supported: engine.capture_hiding_supported(),
             port,
             launch_show: false,
@@ -870,6 +882,7 @@ mod tests {
             want_visible: false,
             tray_gate: tray::Gate::default(),
             tray_entries: model::entries(model::TRAY, engine.capture_hiding_supported()),
+            tray_icon_revision: None,
             capture_supported: engine.capture_hiding_supported(),
             port: Arc::default(),
             launch_show: false,
@@ -913,6 +926,7 @@ mod tests {
             want_visible: false,
             tray_gate: tray::Gate::default(),
             tray_entries: model::entries(model::TRAY, engine.capture_hiding_supported()),
+            tray_icon_revision: None,
             capture_supported: engine.capture_hiding_supported(),
             port: Arc::default(),
             launch_show: false,

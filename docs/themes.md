@@ -23,6 +23,16 @@ OS-matching built-in; the window logs why and `ctl ui-state` shows it as `theme_
 Settings > Appearance > Theme lists `system`, `dark`, `light`, `omarchy` (when an Omarchy theme is
 active) and every `ui.themes` entry.
 
+## Application icon: `ui.icon`
+
+`ui.icon = "theme"` (the default) recolours the bundled `assets/icon/AppIcon.png` design with the
+resolved theme's `bg`, `accent` and `text` tokens. It updates with the window theme, including
+Omarchy colour-file changes. `ui.icon = "default"` keeps the bundled blue icon, and any other value
+is read as a PNG file path. The selected icon is used by the macOS Dock and Cmd-Tab switcher, the
+Linux X11 window and hicolor desktop icon, and the tray. On Linux the icon is written to
+`~/.local/share/icons/hicolor/256x256/apps/oats-meetings-rs.png` (or `$XDG_DATA_HOME/icons/...`);
+the packaged desktop entry already uses that icon name.
+
 ## A theme definition
 
 A `[ui.themes.<name>]` table and a theme `.toml` file hold the same keys; every key is optional.

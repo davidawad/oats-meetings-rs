@@ -496,6 +496,8 @@ cursor_blink = "3s"
 cursor_blink_rate = "530ms"
 # How long a ui-select, ui-state or ui-invoke call waits for the window to answer before failing with timeout.
 drive_wait = "10s"
+# Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.
+icon = "theme"
 # The Live view scrolls to the newest line while a recording adds lines.
 live_follow = true
 # Most lines the Live view keeps for one recording; older lines drop first.

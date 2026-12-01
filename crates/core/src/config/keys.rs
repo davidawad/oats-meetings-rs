@@ -636,6 +636,14 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.icon",
+        kind: Kind::Str,
+        default: Def::S("theme"),
+        doc: "Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.themes",
         kind: Kind::Themes,
         default: Def::EmptyTable,

@@ -41,6 +41,7 @@ parakeet = ["dep:sherpa-onnx"]
 [dev-dependencies]
 tempfile.workspace = true
 tiny_http.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 # TLS: rustls (ring) everywhere except Windows, which uses the OS stack (schannel) so no C
 # toolchain is needed to build or cross-check there.
