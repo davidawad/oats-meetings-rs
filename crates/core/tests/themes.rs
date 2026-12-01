@@ -62,6 +62,12 @@ fn one_entry_is_set_by_its_dotted_path_and_typed() {
     assert!(text.contains("radius = 0"), "{text}");
     let ui = e.snapshot().config.ui.clone();
     assert_eq!(ui.themes["mine"]["style"]["grid"], json!(false));
+    let flat = &e.snapshot().resolved.flat;
+    let get = |k: &str| oats_core::config::resolve::lookup(flat, k).cloned();
+    assert_eq!(get("ui.themes.mine.style.radius"), Some(json!(0)));
+    assert_eq!(get("ui.themes.mine.accent"), Some(json!("#112233")));
+    assert_eq!(get("ui.themes.mine.nope"), None);
+    assert_eq!(get("ui.theme"), Some(json!("mine")));
     let t = theme::resolve(&ui, true).theme;
     assert_eq!(
         (t.accent, t.style.radius, t.style.grid),

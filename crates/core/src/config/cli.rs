@@ -209,9 +209,7 @@ fn dispatch(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<(Va
                 .first()
                 .ok_or_else(|| ConfigError::new("usage", "config get KEY"))?;
             let (r, _) = resolved_for(&o, env)?;
-            let v = r
-                .flat
-                .get(key.as_str())
+            let v = crate::config::resolve::lookup(&r.flat, key)
                 .ok_or_else(|| crate::config::resolve::unknown_key(&format!("'{key}'"), key))?;
             Ok((json!({"key": key, "value": v}), format!("{}\n", scalar(v))))
         }

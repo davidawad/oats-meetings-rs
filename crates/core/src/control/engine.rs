@@ -1214,17 +1214,7 @@ impl Engine {
     }
 
     fn get(&self, key: &str) -> Result<Value> {
-        let snap = self.snapshot();
-        let flat = &snap.resolved.flat;
-        let found = match crate::config::resolve::table_prefix(key) {
-            // Inside a table key: walk its value (`ui.themes.mine.style.radius`).
-            Some((k, rest)) => rest
-                .split('.')
-                .try_fold(flat.get(k.path), |v, part| Some(v?.get(part)))
-                .flatten(),
-            None => flat.get(key),
-        };
-        found
+        crate::config::resolve::lookup(&self.snapshot().resolved.flat, key)
             .cloned()
             .ok_or_else(|| crate::config::resolve::unknown_key(&format!("'{key}'"), key))
     }

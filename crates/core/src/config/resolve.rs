@@ -39,6 +39,17 @@ pub fn table_prefix(path: &str) -> Option<(&'static keys::Key, &str)> {
         })
 }
 
+/// A key's resolved value; a path inside a table key (`ui.themes.mine.style.radius`) walks into
+/// the table's value.
+pub fn lookup<'f>(flat: &'f Flat, key: &str) -> Option<&'f Value> {
+    match table_prefix(key) {
+        Some((k, rest)) => rest
+            .split('.')
+            .try_fold(flat.get(k.path)?, |v, part| v.get(part)),
+        None => flat.get(key),
+    }
+}
+
 pub fn flatten(v: &Value, prefix: &str, out: &mut Flat) {
     match v {
         Value::Object(m) if !is_table_key(prefix) => {
