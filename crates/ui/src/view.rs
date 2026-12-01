@@ -383,7 +383,8 @@ impl MainWindow {
             Control::Stop => Some(div().size(px(10.)).rounded(px(2.))),
             Control::Pause => None,
         };
-        let b = kit::button_with(id, glyph, label, kind, Size::Big, on);
+        let b = kit::button_with(id, glyph, label, kind, Size::Big, on)
+            .debug_selector(move || id.into());
         if on {
             b.on_click(cx.listener(move |this, _, _, cx| this.press(c, cx)))
         } else {
@@ -392,6 +393,8 @@ impl MainWindow {
     }
 
     /// The Live tab's record strip: lamp and state word, clock, the two level meters, controls.
+    /// It wraps in a narrow (tiled) window: the meters, then the controls, move to the next line
+    /// rather than past the card's edge (dot-4uzgol.123).
     fn record_strip(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let ui = &self.engine.snapshot().config.ui;
@@ -439,9 +442,12 @@ impl MainWindow {
                 Kind::Secondary,
                 Size::Big,
                 fresh,
-            );
+            )
+            .debug_selector(|| "rec-new".into());
             div()
                 .flex()
+                .flex_wrap()
+                .ml_auto()
                 .gap(px(8.))
                 .child(if fresh {
                     new.on_click(cx.listener(|this, _, _, cx| {
@@ -461,6 +467,8 @@ impl MainWindow {
         } else {
             div()
                 .flex()
+                .flex_wrap()
+                .ml_auto()
                 .gap(px(8.))
                 .child(self.button(
                     "rec-pause",
@@ -474,10 +482,13 @@ impl MainWindow {
         };
         div()
             .id("record-bar")
+            .debug_selector(|| "record-bar".into())
             .flex()
+            .flex_wrap()
             .flex_none()
             .items_center()
-            .gap(px(20.))
+            .gap_x(px(20.))
+            .gap_y(px(12.))
             .mx(px(28.))
             .px(px(18.))
             .py(px(14.))
@@ -517,8 +528,10 @@ impl MainWindow {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .min_w_0()
+                    // A label and a short bar: the meters narrow to it, then the strip wraps.
+                    .min_w(px(90.))
                     .gap(px(6.))
+                    .debug_selector(|| "rec-meters".into())
                     .child(meter("You", Slot::StripMic))
                     .child(meter("Remote", Slot::StripSystem)),
             )
@@ -1699,6 +1712,55 @@ mod tests {
             }
             assert!(cx.debug_bounds("status-devices").is_some());
         }
+    }
+
+    /// dot-4uzgol.123: in a narrow (tiled) window the record strip wraps, so the controls and the
+    /// You/Remote meters stay inside the card, idle and recording.
+    #[test]
+    fn record_strip_wraps_inside_its_card_in_a_narrow_window() {
+        let (engine, _d) = testutil::engine(&[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        let inside = |cx: &mut gpui::VisualTestContext, width: f32, sels: &[&'static str]| {
+            let bar = cx.debug_bounds("record-bar").expect("bar");
+            for sel in sels {
+                let b = cx
+                    .debug_bounds(sel)
+                    .unwrap_or_else(|| panic!("{width} {sel}"));
+                assert!(
+                    b.left() >= bar.left() && b.right() <= bar.right(),
+                    "{width} {sel}: {b:?} {bar:?}"
+                );
+                assert!(
+                    b.top() >= bar.top() && b.bottom() <= bar.bottom(),
+                    "{width} {sel}: {b:?} {bar:?}"
+                );
+            }
+        };
+        for width in [1100., 860., 740., 560.] {
+            cx.simulate_resize(gpui::size(px(width), px(752.)));
+            view.update(cx, |v, cx| {
+                v.state.tab = Tab::Live;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            inside(cx, width, &["rec-meters", "rec-new", "rec-start"]);
+            if width == 1100. {
+                // The design frame keeps one row (docs/design/drafting-table).
+                let m = cx.debug_bounds("rec-meters").expect("meters");
+                let b = cx.debug_bounds("rec-start").expect("start");
+                assert!(b.top() < m.bottom() && m.top() < b.bottom(), "{m:?} {b:?}");
+            }
+        }
+        model::dispatch_from(&engine, "record-start", "ctl").unwrap();
+        assert_eq!(settle_rec(&view, "recording", cx)["state"], "recording");
+        for width in [1100., 740., 560.] {
+            cx.simulate_resize(gpui::size(px(width), px(752.)));
+            cx.run_until_parked();
+            inside(cx, width, &["rec-meters", "rec-pause", "rec-stop"]);
+        }
+        model::dispatch_from(&engine, "record-stop", "ctl").unwrap();
+        settle_rec(&view, "idle", cx);
     }
 
     /// dot-4uzgol.92: idle, the Live meters and the status-line pair show the input monitor while
