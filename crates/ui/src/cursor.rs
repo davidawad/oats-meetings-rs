@@ -20,7 +20,7 @@ pub fn shown(elapsed: Duration, span: Duration, rate: Duration) -> bool {
     if span.is_zero() || rate.is_zero() || elapsed >= span {
         return true;
     }
-    (elapsed.as_nanos() / rate.as_nanos()) % 2 == 0
+    (elapsed.as_nanos() / rate.as_nanos()).is_multiple_of(2)
 }
 
 /// How long until the underscore next changes (the next half period, or the end of the blink),
