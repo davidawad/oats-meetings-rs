@@ -919,6 +919,13 @@ impl MainWindow {
                     "shown": views::settings::visible(st).iter().flat_map(|g| g.rows.iter().map(|r| r.path)).collect::<Vec<_>>(),
                     "target": st.settings_ui.target,
                 },
+                "combo": crate::combo::open_combo(st).map(|c| json!({
+                    "path": c.path,
+                    "query": crate::combo::query(st),
+                    "options": crate::combo::visible(st).iter().map(|o| &o.value).collect::<Vec<_>>(),
+                    "at": c.at,
+                    "error": st.edit.as_ref().and_then(|e| e.error.clone()),
+                })),
                 "groups": st.settings.iter().map(|g| json!({
                     "name": g.name,
                     "rows": g.rows.iter().map(|r| json!({

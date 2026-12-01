@@ -522,7 +522,7 @@ tick = "100ms"
 tz = ""
 
 [ui.keys]
-# Back out: close the shortcuts overlay, leave Recently deleted, clear the Sessions or Settings search, then the selection. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+# Back out: close the shortcuts overlay or an open Settings dropdown, leave Recently deleted, clear the Sessions or Settings search, then the selection. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 back = "escape"
 # Show or hide the overlay listing every shortcut. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 help = "?"
@@ -544,11 +544,11 @@ search = "/"
 session-list = "mod-r"
 # New session: clear the Live tab of the finished session it shows (it stays in Sessions), ready for the next Start. Only while idle. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 session-new = "mod-shift-n, n"
-# Select the next session in the Sessions list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+# Select the next session in the Sessions list; in an open Settings dropdown, move to the next option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-next = "j, down"
-# Open the selected session's notes. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+# Open the selected session's notes; in an open Settings dropdown, pick the highlighted option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-open = "enter"
-# Select the previous session in the Sessions list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+# Select the previous session in the Sessions list; in an open Settings dropdown, move to the previous option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-prev = "k, up"
 # Open Settings on the microphone device row (audio.mic.device), as clicking the microphone in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 settings-mic-device = "m"

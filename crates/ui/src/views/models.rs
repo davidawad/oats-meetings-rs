@@ -165,10 +165,7 @@ pub fn listing(v: &Value) -> Listing {
                 wer: m["wer"]
                     .as_f64()
                     .map_or_else(|| "n/a".into(), |w| format!("{w:.1}%")),
-                speed: m["rtfx"]
-                    .as_f64()
-                    .map(hour_takes)
-                    .unwrap_or_default(),
+                speed: m["rtfx"].as_f64().map(hour_takes).unwrap_or_default(),
                 languages: languages(m),
                 runtime: m["runtime"].as_str().unwrap_or("?").to_string(),
                 status,
@@ -395,7 +392,13 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .child(div().flex_1().child("Model"))
         .child(div().w(px(84.)).flex_none().text_right().child("Size"))
         .child(div().w(px(70.)).flex_none().text_right().child("WER"))
-        .child(div().w(px(80.)).flex_none().text_right().child("1 hr takes"))
+        .child(
+            div()
+                .w(px(80.))
+                .flex_none()
+                .text_right()
+                .child("1 hr takes"),
+        )
         .child(div().w(px(170.)).flex_none());
     let mut table = kit::panel().child(header);
     for r in &l.rows {

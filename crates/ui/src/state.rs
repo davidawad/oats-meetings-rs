@@ -243,6 +243,8 @@ pub struct DeviceOpt {
     pub id: String,
     pub name: String,
     pub kind: String,
+    /// The backend's default device of its kind.
+    pub default: bool,
 }
 
 /// An in-progress text edit of one settings row. `error` is the last `config-set` rejection,
@@ -331,6 +333,8 @@ pub const DEVICES_UNAVAILABLE: &str = "devices unavailable";
 #[derive(Debug, Default)]
 pub struct State {
     pub edit: Option<Edit>,
+    /// The settings combobox open over `edit` (`crate::combo`), with its highlighted option.
+    pub combo: Option<crate::combo::Combo>,
     pub device_opts: Vec<DeviceOpt>,
     pub stt_problem: Option<Problem>,
     pub tab: Tab,
@@ -496,6 +500,7 @@ impl State {
                 id: s(d, "id"),
                 name: s(d, "name"),
                 kind: s(d, "kind"),
+                default: d["default"].as_bool().unwrap_or(false),
             })
             .collect();
     }

@@ -63,6 +63,12 @@ impl MainWindow {
             self.heard(k, cx);
             return true;
         }
+        if crate::combo::open_combo(&self.state).is_some() {
+            let bound = self.keymap().bare(k);
+            let used = crate::combo::key(&mut self.state, &self.engine, k, bound);
+            self.reveal_combo();
+            return used;
+        }
         let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
         if self.state.edit.is_some() {
             match self.state.edit_key(&k.key, k.key_char.as_deref(), command) {
@@ -131,7 +137,6 @@ impl MainWindow {
             "back" => return self.back(cx),
             // On Settings it focuses that tab's search bar; anywhere else the Sessions search.
             "search" if self.state.tab == Tab::Settings => {
-                self.menu = None;
                 settings::begin_search(&mut self.state);
             }
             "search" => {
@@ -194,13 +199,11 @@ impl MainWindow {
         .detach();
     }
 
-    /// Esc: the overlay, an open menu, Recently deleted, a search, then the selection.
+    /// Esc: the overlay, Recently deleted, a search, then the selection.
     fn back(&mut self, cx: &mut Context<Self>) -> bool {
         let tab = self.state.tab;
         if self.keys.help {
             self.keys.help = false;
-        } else if self.menu.is_some() {
-            self.menu = None;
         } else if tab == Tab::Trash {
             self.switch_tab(Tab::Sessions, cx);
         } else if tab == Tab::Settings && !self.state.settings_ui.query.is_empty() {

@@ -441,7 +441,6 @@ fn open_box(
     window: &mut Window,
     cx: &mut Context<MainWindow>,
 ) {
-    this.menu = None;
     this.state.begin_edit(path, seed);
     if let Some(f) = &this.focus {
         f.focus(window, cx);

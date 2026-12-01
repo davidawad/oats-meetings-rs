@@ -368,6 +368,54 @@ pub fn menu_item(
         .when(current, |d| d.child("✓"))
 }
 
+/// One option of an open combobox (`crate::combo`): its label, a dim detail (a device's kind),
+/// `default` for the default one, a check on the current value; `highlighted` is the option
+/// enter picks.
+pub fn combo_item(
+    id: impl Into<SharedString>,
+    o: &crate::combo::Opt,
+    current: bool,
+    highlighted: bool,
+) -> Stateful<Div> {
+    let t = theme::current();
+    let detail = [o.detail.as_str(), if o.default { "default" } else { "" }]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    div()
+        .id(id.into())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(10.))
+        .px(px(10.))
+        .py(px(7.))
+        .rounded(px(6.))
+        .text_size(px(13.))
+        .cursor_pointer()
+        .when(highlighted, |d| d.bg(rgb(t.accent_soft)))
+        .hover(move |s| s.bg(rgb(t.accent_soft)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(o.label.clone()),
+        )
+        .when(!detail.is_empty(), |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(rgb(t.dim))
+                    .child(detail),
+            )
+        })
+        .when(current, |d| d.child("✓"))
+}
+
 /// Mono text (clock, timestamps, ids, numbers).
 pub fn mono(text: impl Into<SharedString>) -> Div {
     div().font_family(MONO).child(text.into())

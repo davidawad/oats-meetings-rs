@@ -2400,7 +2400,7 @@
           "properties": {
             "back": {
               "default": "escape",
-              "description": "Back out: close the shortcuts overlay, leave Recently deleted, clear the Sessions or Settings search, then the selection. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "description": "Back out: close the shortcuts overlay or an open Settings dropdown, leave Recently deleted, clear the Sessions or Settings search, then the selection. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
@@ -2488,7 +2488,7 @@
             },
             "sessions-next": {
               "default": "j, down",
-              "description": "Select the next session in the Sessions list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "description": "Select the next session in the Sessions list; in an open Settings dropdown, move to the next option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
@@ -2496,7 +2496,7 @@
             },
             "sessions-open": {
               "default": "enter",
-              "description": "Open the selected session's notes. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "description": "Open the selected session's notes; in an open Settings dropdown, pick the highlighted option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
@@ -2504,7 +2504,7 @@
             },
             "sessions-prev": {
               "default": "k, up",
-              "description": "Select the previous session in the Sessions list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "description": "Select the previous session in the Sessions list; in an open Settings dropdown, move to the previous option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",

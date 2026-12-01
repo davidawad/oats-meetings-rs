@@ -1,6 +1,7 @@
 //! Settings tab: every `ui = true` config key (`crate::settings`), in the design's sections. Each
 //! row is a label and the key's doc on the left and its control on the right: a toggle for a bool,
-//! a dropdown for an enum, a text box (opened on click, Enter saves) for strings, numbers and
+//! a type-to-filter combobox (`crate::combo`) for an enum, a capture device or the time zone, a
+//! text box (opened on click, Enter saves) for strings, numbers and
 //! durations, and for a keyboard shortcut its keys with Rebind (press a key), Reset and Clear
 //! (`views::shortcuts`). Every change goes through `config-set`, the call `ctl config-set` makes.
 //!
@@ -18,6 +19,7 @@ use gpui::{
 };
 use serde_json::json;
 
+use crate::combo;
 use crate::kit::{self, Icon, Kind, Size};
 use crate::model;
 use crate::settings::{self, Group, Row, Widget};
@@ -94,30 +96,37 @@ pub fn clear(st: &mut State) {
 }
 
 /// Open the Settings tab on one row (`path`): the search cleared so the row shows, the row marked,
-/// its editor open (a device row lists the devices to pick from) and, on the next frame, scrolled
+/// its combobox or editor open (a device row lists the devices to pick from) and, on the next frame, scrolled
 /// to the top of the rows. The status line's device links, their shortcuts and `ctl ui-invoke
 /// settings.focus` all come here.
 pub(crate) fn focus_row(w: &mut MainWindow, path: &'static str, cx: &mut Context<MainWindow>) {
     if w.state.tab != Tab::Settings {
         w.switch_tab(Tab::Settings, cx);
     }
-    w.menu = None;
     clear(&mut w.state);
-    // A text box opens its editor; a toggle or a dropdown is only marked.
-    let seed = w
+    // A combobox opens its dropdown and a text box its editor; a toggle is only marked.
+    let row = w
         .state
         .settings
         .iter()
         .flat_map(|g| &g.rows)
         .find(|r| r.path == path)
-        .and_then(|r| match &r.widget {
-            Widget::Text(t) => Some(t.clone()),
-            Widget::Number { value, .. } => Some(value.to_string()),
-            Widget::Duration { text, .. } => Some(text.clone()),
-            _ => None,
-        });
-    if let Some(seed) = seed {
-        w.state.begin_edit(path, &seed);
+        .cloned();
+    match row {
+        Some(r) if combo::is_combo(&r) => {
+            let current = settings::value_text(&r.widget);
+            combo::open(&mut w.state, path, &current);
+            w.reveal_combo();
+        }
+        Some(Row {
+            widget: Widget::Text(t) | Widget::Duration { text: t, .. },
+            ..
+        }) => w.state.begin_edit(path, &t),
+        Some(Row {
+            widget: Widget::Number { value, .. },
+            ..
+        }) => w.state.begin_edit(path, &value.to_string()),
+        _ => {}
     }
     w.state.settings_ui.target = Some(path);
     w.state.settings_ui.reveal = true;
@@ -152,52 +161,101 @@ fn set(this: &mut MainWindow, path: &str, value: serde_json::Value) {
     );
 }
 
-/// A choice row's dropdown and, while open, its menu floating over the rows below.
-fn choice(
+/// A combobox row (`crate::combo`): the field shows the current value, a click opens it with an
+/// empty filter, and the dropdown below lists the options as filtered, the highlighted one marked.
+fn combo(
     w: &MainWindow,
     path: &'static str,
-    options: &[&'static str],
     current: &str,
     cx: &mut Context<MainWindow>,
 ) -> AnyElement {
-    let open = w.menu == Some(path);
-    let shown = if path == "ui.theme" && current == "system" {
-        "Match system".to_string()
-    } else {
-        current.to_string()
+    let t = theme::current();
+    let open = combo::open_combo(&w.state).is_some_and(|c| c.path == path);
+    let shown = combo::shown_value(&w.state, path, current);
+    let text = match w.state.edit.as_ref().filter(|_| open) {
+        Some(e) if !e.buf.is_empty() => edit_text(e).into_any_element(),
+        Some(_) => div()
+            .flex()
+            .child("|")
+            .child(div().text_color(rgb(t.faint)).child(shown))
+            .into_any_element(),
+        None if current.is_empty() => div()
+            .text_color(rgb(t.faint))
+            .child(shown)
+            .into_any_element(),
+        None => div().child(shown).into_any_element(),
     };
-    let trigger = kit::dropdown(format!("set-{path}"), shown, open).on_click(cx.listener(
-        move |this, _, _, cx| {
-            this.menu = if this.menu == Some(path) {
-                None
+    let seed = current.to_string();
+    let field = kit::field(format!("set-{path}"), open)
+        .debug_selector(move || format!("combo-{path}"))
+        .w(px(240.))
+        .flex_none()
+        .text_size(px(13.))
+        .cursor_pointer()
+        .child(div().flex_1().min_w_0().overflow_hidden().child(text))
+        .child(kit::icon(Icon::Chevron, t.dim).size(px(12.)))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            if combo::open_combo(&this.state).is_some_and(|c| c.path == path) {
+                combo::close(&mut this.state);
             } else {
-                Some(path)
-            };
+                combo::open(&mut this.state, path, &seed);
+                this.reveal_combo();
+                if let Some(f) = &this.focus {
+                    f.focus(window, cx);
+                }
+            }
             cx.notify();
-        },
-    ));
-    let mut out = div().relative().flex_none().child(trigger);
+        }));
+    let mut out = div().relative().flex_none().child(field);
     if open {
-        let items = options.iter().map(|&o| {
-            kit::menu_item(format!("set-{path}-{o}"), o, o == current).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    this.menu = None;
-                    set(this, path, json!(o));
+        let at = combo::open_combo(&w.state).map_or(0, |c| c.at);
+        let opts = combo::visible(&w.state);
+        let empty = opts.is_empty().then(|| {
+            div()
+                .px(px(10.))
+                .py(px(7.))
+                .text_size(px(12.))
+                .text_color(rgb(t.dim))
+                .child(if path.ends_with(".device") || path == "ui.tz" {
+                    "No match: Enter uses what you typed"
+                } else {
+                    "No match"
+                })
+        });
+        let items = opts.into_iter().enumerate().map(|(i, o)| {
+            let value = o.value.clone();
+            kit::combo_item(format!("set-{path}-{i}"), &o, o.value == current, i == at).on_click(
+                cx.listener(move |this, _, _, cx| {
+                    combo::pick(&mut this.state, &this.engine, &value);
                     cx.notify();
-                },
-            ))
+                }),
+            )
         });
         out = out.child(
             div().absolute().top(px(34.)).left_0().child(deferred(
                 anchored().child(
                     kit::menu()
                         .id(SharedString::from(format!("menu-{path}")))
+                        .w(px(320.))
+                        .max_h(px(300.))
+                        .overflow_y_scroll()
+                        .track_scroll(&w.combo_scroll)
+                        .children(empty)
                         .children(items),
                 ),
             )),
         );
     }
     out.into_any_element()
+}
+
+impl MainWindow {
+    /// Scroll the open combobox's list to its highlighted option.
+    pub(crate) fn reveal_combo(&self) {
+        if let Some(c) = combo::open_combo(&self.state) {
+            self.combo_scroll.scroll_to_item(c.at);
+        }
+    }
 }
 
 fn open_edit(
@@ -207,7 +265,6 @@ fn open_edit(
     window: &mut Window,
     cx: &mut Context<MainWindow>,
 ) {
-    this.menu = None;
     this.state.begin_edit(path, seed);
     if let Some(f) = &this.focus {
         f.focus(window, cx);
@@ -220,7 +277,11 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
     let path = row.path;
     let q = query(&w.state);
     let target = w.state.settings_ui.target == Some(path);
-    let editing = w.state.edit.as_ref().filter(|e| e.path == path);
+    let editing = w
+        .state
+        .edit
+        .as_ref()
+        .filter(|e| e.path == path && !combo::is_combo(row));
     let control = match &row.widget {
         Widget::Toggle(on) => {
             let next = !*on;
@@ -231,7 +292,8 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
                 }))
                 .into_any_element()
         }
-        Widget::Choice { options, current } => choice(w, path, options, current, cx),
+        Widget::Choice { current, .. } => combo(w, path, current, cx),
+        Widget::Text(current) if combo::is_combo(row) => combo(w, path, current, cx),
         Widget::Keys(keys) => match path.strip_prefix("ui.keys.").and_then(model::binding) {
             Some(b) => crate::views::shortcuts::control(w, b.command, keys, cx),
             None => div().into_any_element(),
@@ -347,16 +409,19 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
         .as_ref()
         .filter(|(c, _)| path.strip_prefix("ui.keys.") == Some(*c))
         .map(|(_, why)| why);
-    if let Some(err) = editing.and_then(|e| e.error.as_ref()).or(refused) {
+    let error = w
+        .state
+        .edit
+        .as_ref()
+        .filter(|e| e.path == path)
+        .and_then(|e| e.error.as_ref());
+    if let Some(err) = error.or(refused) {
         left = left.child(
             div()
                 .text_size(px(12.))
                 .text_color(rgb(t.err))
                 .child(err.clone()),
         );
-    }
-    if editing.is_some() && path.ends_with(".device") {
-        left = left.child(device_picker(w, path, cx));
     }
     div()
         .id(SharedString::from(format!("row-{path}")))
@@ -401,41 +466,6 @@ fn reveal_probe(w: &MainWindow, cx: &mut Context<MainWindow>) -> impl IntoElemen
     .size_full()
 }
 
-/// Devices from `devices-list`, one click to fill the input; the empty id is the default device.
-fn device_picker(
-    w: &MainWindow,
-    path: &'static str,
-    cx: &mut Context<MainWindow>,
-) -> impl IntoElement {
-    let opts = std::iter::once(("".to_string(), "(default)".to_string())).chain(
-        w.state
-            .device_opts
-            .iter()
-            .map(|d| (d.id.clone(), format!("{} [{}]", d.name, d.kind))),
-    );
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(px(4.))
-        .pt(px(4.))
-        .children(opts.map(|(id, label)| {
-            kit::button(
-                format!("dev-{path}-{id}"),
-                label,
-                Kind::Secondary,
-                Size::Sm,
-                true,
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(e) = this.state.edit.as_mut() {
-                    e.buf = id.clone();
-                    e.error = None;
-                }
-                cx.notify();
-            }))
-        }))
-}
-
 /// The search bar: the open buffer with a caret, else the applied query (or a hint), with the
 /// match count and a clear chip while a query is in effect.
 fn search_bar(w: &MainWindow, shown: usize, cx: &mut Context<MainWindow>) -> AnyElement {
@@ -459,7 +489,6 @@ fn search_bar(w: &MainWindow, shown: usize, cx: &mut Context<MainWindow>) -> Any
         .child(kit::icon(Icon::Search, t.dim).size(px(14.)))
         .child(text)
         .on_click(cx.listener(|this, _, window, cx| {
-            this.menu = None;
             if !this.state.edit.as_ref().is_some_and(|e| e.path == SEARCH) {
                 begin_search(&mut this.state);
             }
@@ -593,12 +622,12 @@ mod tests {
         let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
         view.update(cx, |v, cx| {
             v.state.tab = Tab::Settings;
-            v.menu = Some("ui.theme");
+            combo::open(&mut v.state, "ui.theme", "system");
             cx.notify();
         });
         cx.run_until_parked();
         view.update(cx, |v, cx| {
-            v.menu = None;
+            combo::close(&mut v.state);
             set(v, "ui.theme", json!("light"));
             v.state.begin_edit("audio.mic.device", "");
             cx.notify();
@@ -758,5 +787,72 @@ mod tests {
         assert_eq!(search_dump(&view, cx)["open"], false);
         keys(cx, "f");
         assert_eq!(search_dump(&view, cx)["open"], true);
+    }
+
+    #[test]
+    fn a_device_combobox_opens_on_click_filters_as_typed_and_enter_writes_the_key() {
+        let (engine, _d) = testutil::engine(&[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+        keys(cx, "7");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while view.read_with(cx, |v, _| v.state.device_opts.is_empty())
+            && std::time::Instant::now() < deadline
+        {
+            view.update(cx, |v, cx| {
+                v.state.sync_devices(&v.engine);
+                cx.notify();
+            });
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            cx.run_until_parked();
+        }
+        let combo = |view: &gpui::Entity<MainWindow>, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |v, cx| v.dump(cx))["view"]["combo"].clone()
+        };
+        // The search brings the row into view.
+        keys(cx, "/ m i c r o p h o n e enter");
+        let field = cx
+            .debug_bounds("combo-audio.mic.device")
+            .expect("the mic combobox");
+        cx.simulate_click(field.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        let c = combo(&view, cx);
+        assert_eq!(c["path"], "audio.mic.device");
+        assert_eq!(c["options"], json!(["", "fake.mic", "fake.mic2"]));
+        // Typed keys filter; down / up are ui.keys sessions-next / -prev, enter sessions-open.
+        keys(cx, "m i c");
+        assert_eq!(
+            combo(&view, cx)["options"],
+            json!(["fake.mic", "fake.mic2"])
+        );
+        keys(cx, "2");
+        assert_eq!(combo(&view, cx)["options"], json!(["fake.mic2"]));
+        keys(cx, "backspace down");
+        assert_eq!(combo(&view, cx)["at"], 1);
+        keys(cx, "enter");
+        assert_eq!(combo(&view, cx), Value::Null, "picked and closed");
+        assert_eq!(engine.snapshot().config.audio.mic.device, "fake.mic2");
+        // An enum is the same component; escape closes without writing.
+        keys(cx, "escape / t h e m e enter");
+        let field = cx
+            .debug_bounds("combo-ui.theme")
+            .expect("the theme combobox");
+        cx.simulate_click(field.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        keys(cx, "l i g");
+        assert_eq!(combo(&view, cx)["options"], json!(["light"]));
+        keys(cx, "escape");
+        assert_eq!(combo(&view, cx), Value::Null);
+        assert_eq!(
+            engine.snapshot().config.ui.theme,
+            oats_core::config::typed::Theme::System
+        );
+        cx.simulate_click(field.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        keys(cx, "d a r k enter");
+        assert_eq!(
+            engine.snapshot().config.ui.theme,
+            oats_core::config::typed::Theme::Dark
+        );
     }
 }

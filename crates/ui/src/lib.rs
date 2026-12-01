@@ -1,6 +1,7 @@
 //! GPUI front end (viewer) over the control engine. See `host` for how GUI mode hosts the engine.
 
 pub mod capture;
+pub mod combo;
 pub mod drive;
 pub mod host;
 pub mod kit;

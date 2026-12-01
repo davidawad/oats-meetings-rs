@@ -71,8 +71,8 @@ pub struct MainWindow {
     /// Why the recording may be missing its system audio (`Engine::recording_warning`: the macOS
     /// tap delivering only silence before System Audio Recording is allowed), read each tick.
     pub(crate) rec_warning: Option<String>,
-    /// The settings row whose dropdown menu is open.
-    pub(crate) menu: Option<&'static str>,
+    /// The open settings combobox's option list (`crate::combo`), kept on the highlighted one.
+    pub(crate) combo_scroll: ScrollHandle,
     /// The palette of the last frame (`ui.theme`, else the OS appearance).
     pub(crate) theme: Theme,
     appearance: Option<Subscription>,
@@ -193,7 +193,7 @@ impl MainWindow {
             meter_source: "none",
             monitor_error: None,
             rec_warning: None,
-            menu: None,
+            combo_scroll: ScrollHandle::new(),
             theme: Theme::DARK,
             appearance: None,
             frames: 0,
@@ -655,7 +655,7 @@ impl MainWindow {
     pub(crate) fn switch_tab(&mut self, t: Tab, cx: &mut Context<Self>) {
         self.state.tab = t;
         self.state.cancel_edit();
-        self.menu = None;
+        self.state.combo = None;
         match t {
             Tab::Trash => self.trash.load(&self.engine),
             // Templates may have been created, imported or deleted since the picker was read.
