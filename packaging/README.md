@@ -13,6 +13,23 @@ verifies the PNG sha256 and derives hicolor PNGs, the macOS iconset inputs and a
 (appimagetool) in `dist/`. The desktop file is `packaging/linux/oats-meetings-rs.desktop` with
 `Icon=oats-meetings-rs`; hicolor icons install to `/usr/share/icons/hicolor/<N>x<N>/apps/`.
 
+### Linux aarch64 tarball (Omarchy, Asahi Arch; dot-4uzgol.124)
+`ci/package-linux-aarch64.sh` cross-builds `aarch64-unknown-linux-gnu` in an amd64 pod (no arm64 pod
+needed) with nixpkgs' aarch64 cross gcc and aarch64 GUI libs from nixos-24.05, so the binary needs
+glibc 2.39 at most (the script fails if it needs newer). It writes
+`dist/oats-meetings-rs-<ver>-linux-aarch64.tar.gz` (+ `.sha256`) holding `bin/oats-meetings-rs`,
+`share/applications`, `share/icons/hicolor` and `install.sh`, and prints its proof: `file` (ARM aarch64
+ELF on `/lib/ld-linux-aarch64.so.1`), the NEEDED libs (libxcb, libxkbcommon(-x11), libfreetype,
+libstdc++; wayland and fontconfig are dlopened), the newest GLIBC symbol and `--version` under
+qemu-aarch64. sherpa-onnx links its static aarch64 prebuilt, so parakeet and whisper both ship.
+
+    bin/pod-run git@gitlab.com:davidawad/oats-meetings-rs.git <ref> bash ci/package-linux-aarch64.sh
+
+Install (per user, no root): `tar xf oats-meetings-rs-<ver>-linux-aarch64.tar.gz && cd oats-meetings-rs-<ver>-linux-aarch64 && ./install.sh`
+puts the binary in `~/.local/bin`, the desktop entry (Exec = that absolute path) in
+`~/.local/share/applications` and the icons in `~/.local/share/icons/hicolor`; `PREFIX` overrides
+`~/.local` and `./install.sh --uninstall` removes them. `tests/linux_install.rs` tests it.
+
 ## macOS (proof waits for dot-4uzgol.15)
 `packaging/macos/make-app.sh <binary> <outdir>` assembles `Oats Meetings.app` from
 `Info.plist.in` (`CFBundleIconFile` = `AppIcon`), builds `AppIcon.icns` with `iconutil -c icns`,
@@ -44,6 +61,8 @@ Start Menu shortcut. The `.ico` is already derived and tested by `ci/icons.sh`.
 2. Build the macOS binary in a pod (`bin/pod-remote-build`), with `libsherpa-onnx-c-api.dylib` and
    `libonnxruntime.dylib` beside it (`make-app.sh` refuses without them), then `make-app.sh`, then
    `ditto -c -k --keepParent "Oats Meetings.app" Oats-Meetings-X-arm64.zip`.
+   Linux arm64: `ci/package-linux-aarch64.sh` in an amd64 pod; attach
+   `oats-meetings-rs-X-linux-aarch64.tar.gz` and its `.sha256` to the same release.
 3. `ci/make-cask.sh X <zip> <download base url> <homepage>` prints the Homebrew cask for the tap
    (`Casks/oats-meetings.rb`): `brew install --cask davidawad/tap/oats-meetings`.
 4. Publishing (GitHub release, tap commit) is a deliberate step (bead dot-g07x9). The licence is GPL-3.0-or-later
