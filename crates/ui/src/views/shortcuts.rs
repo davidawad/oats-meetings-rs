@@ -158,6 +158,8 @@ impl MainWindow {
                 cx.default_global::<Notes>().open(&self.engine, &sid);
                 self.switch_tab(Tab::Notes, cx);
             }
+            "settings-mic-device" => settings::focus_row(self, crate::view::MIC_DEVICE, cx),
+            "settings-system-device" => settings::focus_row(self, crate::view::SYSTEM_DEVICE, cx),
             _ if id.starts_with("tab-") => {
                 let Some(t) = Tab::shown()
                     .into_iter()

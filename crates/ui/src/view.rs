@@ -24,6 +24,10 @@ use crate::state::{fmt_clock, AfterStop, Control, Controls, Dot, Edit, Line, Rec
 use crate::theme::{self, Theme, MONO, SANS};
 use crate::views;
 
+/// The Settings rows the status line's device links open (dot-4uzgol.127).
+pub(crate) const MIC_DEVICE: &str = "audio.mic.device";
+pub(crate) const SYSTEM_DEVICE: &str = "audio.system.device";
+
 /// An open text input's buffer: highlighted while ctrl/cmd+a has it all selected, else with a caret.
 pub(crate) fn edit_text(e: &Edit) -> gpui::Div {
     let t = theme::current();
@@ -854,8 +858,9 @@ impl MainWindow {
         self.engine.snapshot().config.ui.speaker_width as f32
     }
 
-    /// The configured capture devices by name, `mic · system`, for the Live status line.
-    fn devices_label(&self) -> String {
+    /// The enabled capture devices by name, each with the Settings row that picks it, for the
+    /// Live status line's links (dot-4uzgol.127).
+    fn devices(&self) -> Vec<(&'static str, String)> {
         let cfg = self.engine.snapshot();
         let a = &cfg.config.audio;
         let name = |id: &str, fallback: &str| {
@@ -870,15 +875,54 @@ impl MainWindow {
         };
         let mut out = vec![];
         if a.mic.enabled {
-            out.push(name(&a.mic.device, "Default microphone"));
+            out.push((MIC_DEVICE, name(&a.mic.device, "Default microphone")));
         }
         if a.system.enabled {
-            out.push(name(&a.system.device, "System audio"));
+            out.push((SYSTEM_DEVICE, name(&a.system.device, "System audio")));
         }
-        if out.is_empty() {
-            return "No inputs enabled".into();
+        out
+    }
+
+    /// The capture devices on the status line, `mic · system`: each a link to its Settings row,
+    /// accented on hover.
+    fn devices_links(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let t = self.theme;
+        let row = div()
+            .flex()
+            .items_center()
+            .min_w_0()
+            .gap(px(6.))
+            .font_family(MONO)
+            .ml_auto()
+            .debug_selector(|| "status-devices".into());
+        let devices = self.devices();
+        if devices.is_empty() {
+            return row.child(kit::ellipsis("No inputs enabled"));
         }
-        out.join(" · ")
+        let n = devices.len();
+        row.children(
+            devices
+                .into_iter()
+                .enumerate()
+                .flat_map(|(i, (path, label))| {
+                    let link = div()
+                        .id(SharedString::from(format!("status-link-{path}")))
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .cursor_pointer()
+                        .hover(move |s| s.text_color(rgb(t.accent)))
+                        .debug_selector(move || format!("status-link-{path}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            views::settings::focus_row(this, path, cx)
+                        }))
+                        .child(label)
+                        .into_any_element();
+                    let sep = (i + 1 < n).then(|| div().flex_none().child("·").into_any_element());
+                    std::iter::once(link).chain(sep)
+                }),
+        )
     }
 
     /// The Live lines' speaker labels.
@@ -1006,7 +1050,7 @@ impl MainWindow {
 
     /// The status line: what the window is doing (the last action's result, else the session),
     /// and on Live the model and runtime and the capture devices.
-    fn status_bar(&self, source: &'static str) -> impl IntoElement {
+    fn status_bar(&self, source: &'static str, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let st = &self.state;
         // Every segment ellipsizes (dot-4uzgol.81): at 1100px the devices ran past the edge.
@@ -1076,12 +1120,7 @@ impl MainWindow {
                     .debug_selector(|| "status-model".into()),
                 );
             }
-            bar = bar.child(
-                kit::ellipsis(self.devices_label())
-                    .font_family(MONO)
-                    .ml_auto()
-                    .debug_selector(|| "status-devices".into()),
-            );
+            bar = bar.child(self.devices_links(cx));
         }
         if source != "none" {
             bar = bar.child(
@@ -1237,7 +1276,7 @@ impl MainWindow {
                         .children(banner)
                         .child(body)
                         .child(self.transcription_bars())
-                        .child(self.status_bar(source)),
+                        .child(self.status_bar(source, cx)),
                 ),
             )
     }
@@ -1712,6 +1751,112 @@ mod tests {
             }
             assert!(cx.debug_bounds("status-devices").is_some());
         }
+    }
+
+    /// dot-4uzgol.127: the status line's microphone and system audio names are links. A click on
+    /// each (and its shortcut, and `ui-invoke settings.focus`) opens Settings scrolled to that
+    /// device's row, marked, with its editor open; the rows start scrolled away from it.
+    #[test]
+    fn footer_device_links_land_on_their_settings_rows() {
+        let (engine, _d) = testutil::engine(&[
+            ("audio.mic.enabled", json!(true)),
+            ("audio.system.enabled", json!(true)),
+        ]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        cx.update(|_, cx| {
+            let map = crate::shortcuts::Keymap::of(&engine.snapshot().config);
+            crate::shortcuts::sync(cx, &map, false);
+        });
+        cx.simulate_resize(gpui::size(px(1100.), px(560.)));
+        // Settings scrolled to the bottom, then back to Live where the footer shows the devices.
+        let away = |cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |v, cx| {
+                v.switch_tab(Tab::Settings, cx);
+                v.state.settings_ui.target = None;
+            });
+            cx.run_until_parked();
+            view.update(cx, |v, cx| {
+                v.settings_scroll.scroll_to_bottom();
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let rows = view.read_with(cx, |v, _| v.settings_scroll.bounds());
+            for row in ["row-audio.mic.device", "row-audio.system.device"] {
+                let b = cx.debug_bounds(row).expect(row);
+                assert!(
+                    b.bottom() <= rows.top(),
+                    "{row} scrolled away: {b:?} {rows:?}"
+                );
+            }
+            view.update(cx, |v, cx| v.switch_tab(Tab::Live, cx));
+            cx.run_until_parked();
+        };
+        let landed = |cx: &mut gpui::VisualTestContext, path: &'static str, row: &'static str| {
+            view.read_with(cx, |v, _| {
+                assert_eq!(v.state.tab, Tab::Settings, "{path}");
+                assert_eq!(v.state.settings_ui.target, Some(path));
+                assert!(!v.state.settings_ui.reveal, "{path}: the frame scrolled");
+                assert_eq!(v.state.edit.as_ref().map(|e| e.path), Some(path));
+            });
+            let rows = view.read_with(cx, |v, _| v.settings_scroll.bounds());
+            let b = cx.debug_bounds(row).unwrap_or_else(|| panic!("{row}"));
+            assert!(
+                b.top() >= rows.top() && b.bottom() <= rows.bottom(),
+                "{path}: {b:?} in {rows:?}"
+            );
+            assert!(
+                b.top() - rows.top() < px(1.),
+                "{path} at the top: {b:?} {rows:?}"
+            );
+        };
+        for (path, link, row) in [
+            (
+                MIC_DEVICE,
+                "status-link-audio.mic.device",
+                "row-audio.mic.device",
+            ),
+            (
+                SYSTEM_DEVICE,
+                "status-link-audio.system.device",
+                "row-audio.system.device",
+            ),
+        ] {
+            away(cx);
+            let l = cx.debug_bounds(link).unwrap_or_else(|| panic!("{link}"));
+            let bar = cx.debug_bounds("status-bar").expect("bar");
+            assert!(l.right() <= bar.right() - px(28.), "{l:?} {bar:?}");
+            cx.simulate_click(l.center(), gpui::Modifiers::default());
+            cx.run_until_parked();
+            landed(cx, path, row);
+        }
+        // The shortcuts (ui.keys.settings-*-device) and ctl ui-invoke land on the same rows.
+        away(cx);
+        cx.simulate_keystrokes("m");
+        cx.run_until_parked();
+        landed(cx, MIC_DEVICE, "row-audio.mic.device");
+        away(cx);
+        cx.simulate_keystrokes("a");
+        cx.run_until_parked();
+        landed(cx, SYSTEM_DEVICE, "row-audio.system.device");
+        away(cx);
+        view.update(cx, |v, cx| {
+            let d = v
+                .drive(
+                    &json!({"op": "invoke", "name": "settings.focus", "args": {"key": MIC_DEVICE}}),
+                    cx,
+                )
+                .unwrap();
+            assert_eq!(d["view"]["search"]["target"], MIC_DEVICE);
+            assert!(v
+                .drive(
+                    &json!({"op": "invoke", "name": "settings.focus", "args": {"key": "no.such"}}),
+                    cx,
+                )
+                .is_err());
+        });
+        cx.run_until_parked();
+        landed(cx, MIC_DEVICE, "row-audio.mic.device");
     }
 
     /// dot-4uzgol.123: in a narrow (tiled) window the record strip wraps, so the controls and the

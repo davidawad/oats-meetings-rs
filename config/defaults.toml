@@ -550,6 +550,10 @@ sessions-next = "j, down"
 sessions-open = "enter"
 # Select the previous session in the Sessions list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-prev = "k, up"
+# Open Settings on the microphone device row (audio.mic.device), as clicking the microphone in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+settings-mic-device = "m"
+# Open Settings on the system audio device row (audio.system.device), as clicking it in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+settings-system-device = "a"
 # Go to the Calendar tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 tab-calendar = "5"
 # Go to the Live tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

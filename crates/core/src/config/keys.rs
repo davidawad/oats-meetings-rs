@@ -750,6 +750,22 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.keys.settings-mic-device",
+        kind: Kind::Keys,
+        default: Def::S("m"),
+        doc: "Open Settings on the microphone device row (audio.mic.device), as clicking the microphone in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.keys.settings-system-device",
+        kind: Kind::Keys,
+        default: Def::S("a"),
+        doc: "Open Settings on the system audio device row (audio.system.device), as clicking it in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.keys.sessions-next",
         kind: Kind::Keys,
         default: Def::S("j, down"),

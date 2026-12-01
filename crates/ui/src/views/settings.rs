@@ -8,17 +8,20 @@
 //! while nothing is being typed in; it filters live by label, key path, doc and current value,
 //! highlights what matched and hides empty sections. Esc clears it, a second Esc leaves it; Enter
 //! leaves it with the filter applied and jumps to the first match.
+//!
+//! `focus_row` opens one row from elsewhere (the status line's device links, dot-4uzgol.127): it
+//! clears the search, marks the row, opens its editor and scrolls the rows so it is at the top.
 
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, rgb, AnyElement, Context, FontWeight,
-    HighlightStyle, SharedString, StyledText, Window,
+    anchored, canvas, deferred, div, point, prelude::*, px, rgb, AnyElement, Bounds, Context,
+    FontWeight, HighlightStyle, Pixels, ScrollHandle, SharedString, StyledText, Window,
 };
 use serde_json::json;
 
 use crate::kit::{self, Icon, Kind, Size};
 use crate::model;
 use crate::settings::{self, Group, Row, Widget};
-use crate::state::State;
+use crate::state::{State, Tab};
 use crate::theme::{self, MONO};
 use crate::view::{edit_text, MainWindow};
 
@@ -34,6 +37,8 @@ pub struct Ui {
     pub target: Option<&'static str>,
     /// Enter asked for the rows to scroll back to the first match.
     pub jump: bool,
+    /// `focus_row` asked for the rows to scroll `target` to the top, once it is laid out.
+    pub reveal: bool,
 }
 
 /// The search text in effect: the open search bar, else the applied query.
@@ -86,6 +91,44 @@ pub fn clear(st: &mut State) {
         st.edit = None;
     }
     st.settings_ui = Ui::default();
+}
+
+/// Open the Settings tab on one row (`path`): the search cleared so the row shows, the row marked,
+/// its editor open (a device row lists the devices to pick from) and, on the next frame, scrolled
+/// to the top of the rows. The status line's device links, their shortcuts and `ctl ui-invoke
+/// settings.focus` all come here.
+pub(crate) fn focus_row(w: &mut MainWindow, path: &'static str, cx: &mut Context<MainWindow>) {
+    if w.state.tab != Tab::Settings {
+        w.switch_tab(Tab::Settings, cx);
+    }
+    w.menu = None;
+    clear(&mut w.state);
+    // A text box opens its editor; a toggle or a dropdown is only marked.
+    let seed = w
+        .state
+        .settings
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.path == path)
+        .and_then(|r| match &r.widget {
+            Widget::Text(t) => Some(t.clone()),
+            Widget::Number { value, .. } => Some(value.to_string()),
+            Widget::Duration { text, .. } => Some(text.clone()),
+            _ => None,
+        });
+    if let Some(seed) = seed {
+        w.state.begin_edit(path, &seed);
+    }
+    w.state.settings_ui.target = Some(path);
+    w.state.settings_ui.reveal = true;
+    cx.notify();
+}
+
+/// Scroll the rows so `row` (laid out at the current offset) is at the top, as far as they go.
+fn reveal(scroll: &ScrollHandle, row: Bounds<Pixels>) {
+    let (view, at, max) = (scroll.bounds(), scroll.offset(), scroll.max_offset());
+    let y = (at.y + view.top() - row.top()).clamp(-max.y, px(0.));
+    scroll.set_offset(point(at.x, y));
 }
 
 /// `text` with the search's matches highlighted.
@@ -326,9 +369,36 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
         .py(px(8.))
         .when(!last, |d| d.border_b_1().border_color(rgb(t.line)))
         .when(target, |d| d.bg(rgb(t.accent_soft)))
+        .debug_selector(move || format!("row-{path}"))
+        .when(target && w.state.settings_ui.reveal, |d| {
+            d.relative().child(reveal_probe(w, cx))
+        })
         .child(left)
         .child(right)
         .into_any_element()
+}
+
+/// An empty layer over the row `focus_row` opened: once the row is laid out it scrolls the rows
+/// to it (after the frame, so the scroll is in place for the next one) and redraws.
+fn reveal_probe(w: &MainWindow, cx: &mut Context<MainWindow>) -> impl IntoElement {
+    let main = cx.entity().downgrade();
+    let scroll = w.settings_scroll.clone();
+    canvas(
+        move |row, window, cx| {
+            window.defer(cx, move |_, cx| {
+                main.update(cx, |m, cx| {
+                    if std::mem::take(&mut m.state.settings_ui.reveal) {
+                        reveal(&scroll, row);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full()
 }
 
 /// Devices from `devices-list`, one click to fill the input; the empty id is the default device.

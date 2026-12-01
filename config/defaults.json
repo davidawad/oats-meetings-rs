@@ -294,6 +294,8 @@
       "sessions-next": "j, down",
       "sessions-open": "enter",
       "sessions-prev": "k, up",
+      "settings-mic-device": "m",
+      "settings-system-device": "a",
       "tab-calendar": "5",
       "tab-live": "1",
       "tab-models": "6",

@@ -121,6 +121,16 @@ pub const BINDINGS: &[Binding] = &[
     window("tab-calendar", "Calendar", "Tabs"),
     window("tab-models", "Models", "Tabs"),
     window("tab-settings", "Settings", "Tabs"),
+    window(
+        "settings-mic-device",
+        "Microphone device setting",
+        "Settings",
+    ),
+    window(
+        "settings-system-device",
+        "System audio device setting",
+        "Settings",
+    ),
     window("sessions-next", "Next session", "Sessions"),
     window("sessions-prev", "Previous session", "Sessions"),
     window("sessions-open", "Open the session's notes", "Sessions"),

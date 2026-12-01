@@ -139,6 +139,11 @@ pub const OPS: &[(&str, &str, &str)] = &[
     ("models.delete", "model", "Delete a downloaded model"),
     ("settings.set", "key, value", "change one setting row"),
     (
+        "settings.focus",
+        "key",
+        "open Settings on one row: scroll to it, mark it and open its editor (the status line's device links do this for audio.mic.device and audio.system.device)",
+    ),
+    (
         "settings.search",
         "query",
         "type into the Settings search bar and press Enter (empty clears it)",
@@ -633,6 +638,18 @@ impl MainWindow {
             "settings.calendar_disconnect" => {
                 let source = need(args, op, "source")?;
                 calendar_sources::act(self, "calendar-disconnect", json!({"source": source}), cx);
+            }
+            "settings.focus" => {
+                let key = need(args, op, "key")?;
+                let path = self
+                    .state
+                    .settings
+                    .iter()
+                    .flat_map(|g| &g.rows)
+                    .find(|r| r.path == key)
+                    .map(|r| r.path)
+                    .ok_or_else(|| bad(format!("{op}: no settings row '{key}'")))?;
+                views::settings::focus_row(self, path, cx);
             }
             "settings.search" => {
                 let q = arg(args, "query").unwrap_or_default().to_string();
