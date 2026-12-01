@@ -182,7 +182,19 @@ pub const DELETE_MODES: &[&str] = &["trash", "remove"];
 pub const SECRETS_BACKENDS: &[&str] = &["env", "keyring", "env-then-keyring"];
 pub const HIDE_METHODS: &[&str] = &["none", "sharing_type", "display_affinity"];
 /// `ui.style.*` switches: `theme` leaves the choice to the theme.
-pub const UI_STYLE_SWITCH: &[&str] = &["theme", "on", "off"];
+pub const UI_STYLE_SWITCH: &[&str] = &["theme", "on", "off", "true", "false"];
+
+/// The `ui.style` switch keys also accept boolean aliases for `on` and `off`.
+pub fn is_ui_style_switch(path: &str) -> bool {
+    matches!(
+        path,
+        "ui.style.grid"
+            | "ui.style.borders"
+            | "ui.style.bezels"
+            | "ui.style.shadows"
+            | "ui.style.mono"
+    )
+}
 /// `ui.style.preset` and a theme's `[style] preset` (`crate::theme::preset_style`).
 pub const UI_STYLE_PRESET: &[&str] = &["none", "omarchy"];
 pub const UI_STYLE_DENSITY: &[&str] = &["theme", "compact", "regular", "comfortable"];

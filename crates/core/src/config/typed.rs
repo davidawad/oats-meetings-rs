@@ -333,12 +333,41 @@ impl StylePreset {
 }
 
 /// A `ui.style` switch: `theme` keeps the theme's choice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StyleSwitch {
     Theme,
     On,
     Off,
+}
+
+impl<'de> Deserialize<'de> for StyleSwitch {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Input {
+            Text(String),
+            Bool(bool),
+        }
+
+        match Input::deserialize(deserializer)? {
+            Input::Bool(true) => Ok(Self::On),
+            Input::Bool(false) => Ok(Self::Off),
+            Input::Text(s) => match s.as_str() {
+                "theme" => Ok(Self::Theme),
+                "on" => Ok(Self::On),
+                "off" => Ok(Self::Off),
+                "true" => Ok(Self::On),
+                "false" => Ok(Self::Off),
+                other => Err(serde::de::Error::custom(format!(
+                    "unknown style switch '{other}'; expected theme, on, off, true or false"
+                ))),
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

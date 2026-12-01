@@ -117,3 +117,58 @@ fn ui_theme_must_name_a_theme() {
     assert!(!s.borders);
     assert_eq!(s.radius, 0);
 }
+
+#[test]
+fn ui_style_switches_accept_boolean_aliases_for_every_switch() {
+    let d = tempfile::tempdir().unwrap();
+    let (e, cfg) = engine(d.path());
+    std::fs::write(
+        &cfg,
+        "[ui.style]\nborders = true\nbezels = false\ngrid = true\nshadows = false\nmono = true\n",
+    )
+    .unwrap();
+    e.reload("test").unwrap();
+    let snap = e.snapshot();
+    let ui = &snap.config.ui;
+    assert_eq!(ui.style.borders, oats_core::config::typed::StyleSwitch::On);
+    assert_eq!(ui.style.bezels, oats_core::config::typed::StyleSwitch::Off);
+    assert_eq!(ui.style.grid, oats_core::config::typed::StyleSwitch::On);
+    assert_eq!(ui.style.shadows, oats_core::config::typed::StyleSwitch::Off);
+    assert_eq!(ui.style.mono, oats_core::config::typed::StyleSwitch::On);
+    for name in ["borders", "bezels", "grid", "shadows", "mono"] {
+        e.set(&format!("ui.style.{name}"), &json!(true), "test")
+            .unwrap();
+        let snap = e.snapshot();
+        let ui = &snap.config.ui;
+        let switch = match name {
+            "borders" => ui.style.borders,
+            "bezels" => ui.style.bezels,
+            "grid" => ui.style.grid,
+            "shadows" => ui.style.shadows,
+            "mono" => ui.style.mono,
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            switch,
+            oats_core::config::typed::StyleSwitch::On,
+            "{name} = true"
+        );
+        e.set(&format!("ui.style.{name}"), &json!(false), "test")
+            .unwrap();
+        let snap = e.snapshot();
+        let ui = &snap.config.ui;
+        let switch = match name {
+            "borders" => ui.style.borders,
+            "bezels" => ui.style.bezels,
+            "grid" => ui.style.grid,
+            "shadows" => ui.style.shadows,
+            "mono" => ui.style.mono,
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            switch,
+            oats_core::config::typed::StyleSwitch::Off,
+            "{name} = false"
+        );
+    }
+}

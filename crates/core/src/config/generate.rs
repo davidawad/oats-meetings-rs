@@ -139,8 +139,18 @@ pub fn schema_json() -> String {
                 leaf.insert("items".into(), crate::hooks::item_schema());
             }
             Kind::Enum(vs) => {
-                leaf.insert("type".into(), json!("string"));
-                leaf.insert("enum".into(), json!(vs));
+                if super::keys::is_ui_style_switch(k.path) {
+                    leaf.insert(
+                        "anyOf".into(),
+                        json!([
+                            {"type": "string", "enum": vs},
+                            {"type": "boolean"}
+                        ]),
+                    );
+                } else {
+                    leaf.insert("type".into(), json!("string"));
+                    leaf.insert("enum".into(), json!(vs));
+                }
             }
             Kind::Int { min, max } => {
                 leaf.insert("type".into(), json!("integer"));

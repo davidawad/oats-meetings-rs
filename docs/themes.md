@@ -74,7 +74,8 @@ theme's `bg` (the grid and the shadow keep their alpha).
 
 `ui.style.*` sets the style switches whatever the theme says, so colours and shape mix freely:
 `ui.style.preset` (`none`, `omarchy`), `ui.style.radius` (-1 keeps the theme's, 0..32 px),
-`borders`, `bezels`, `grid`, `shadows`, `mono` (`theme`, `on`, `off`) and `density` (`theme`,
+`borders`, `bezels`, `grid`, `shadows`, `mono` (`theme`, `on`, `off`, or boolean / text `true` and
+`false` aliases for `on` and `off`) and `density` (`theme`,
 `compact`, `regular`, `comfortable`). Order: the base theme's `[style]`, then the chosen theme's
 (its `preset` first, then its other keys), then `ui.style` (its `preset` first, then each key not
 `theme`).
@@ -174,6 +175,7 @@ ctl config set ui.theme omarchy
 ctl config set ui.style.preset omarchy
 ctl config set ui.style.radius 0
 ctl config set ui.style.grid off
+ctl config set ui.style.grid true           # true/false also mean on/off
 ctl config set ui.themes.flat.base light          # one entry of a theme, by its dotted path
 ctl config set ui.themes.flat.style.bezels false
 ctl config set ui.themes '{"flat": {"base": "light", "style": {"radius": 0}}}'   # the whole table

@@ -922,6 +922,7 @@ impl MainWindow {
             .flex()
             .items_center()
             .min_w_0()
+            .whitespace_nowrap()
             .gap(px(6.))
             .font_family(theme::mono())
             .ml_auto()
@@ -1093,6 +1094,7 @@ impl MainWindow {
             .flex()
             .items_center()
             .min_w_0()
+            .whitespace_nowrap()
             .gap(px(6.))
             .debug_selector(|| "status-left".into());
         if !st.status.is_empty() {
@@ -1145,14 +1147,21 @@ impl MainWindow {
         if st.tab == Tab::Live {
             if let Some((name, runtime)) = &st.model {
                 let mut model = div()
+                    .flex()
+                    .flex_1()
+                    .items_center()
                     .min_w_0()
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .text_ellipsis()
                     .font_family(theme::mono())
                     .debug_selector(|| "status-model".into())
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
                             .font_weight(theme::emphasis())
                             .debug_selector(|| "status-model-name".into())
                             .child(name.clone()),
@@ -1160,6 +1169,8 @@ impl MainWindow {
                 if !runtime.is_empty() {
                     model = model.child(
                         div()
+                            .flex_none()
+                            .whitespace_nowrap()
                             .font_weight(FontWeight::NORMAL)
                             .debug_selector(|| "status-model-runtime".into())
                             .child(format!(" · {runtime}")),
@@ -1982,7 +1993,10 @@ mod tests {
             view.update(cx, |v, cx| {
                 v.state.tab = Tab::Live;
                 v.state.status.clear();
-                v.state.model = Some((selected.name.clone(), "sherpa-onnx".into()));
+                v.state.model = Some((
+                    "Parakeet TDT 0.6B v2 (English) with a deliberately long model suffix".into(),
+                    "sherpa-onnx".into(),
+                ));
                 cx.notify();
             });
             cx.run_until_parked();
@@ -1997,6 +2011,16 @@ mod tests {
                 }
             }
             assert!(cx.debug_bounds("status-devices").is_some());
+            let model = cx.debug_bounds("status-model").expect("model segment");
+            let name = cx.debug_bounds("status-model-name").expect("model name");
+            let runtime = cx.debug_bounds("status-model-runtime").expect("runtime");
+            assert_eq!(name.top(), runtime.top(), "{width}: {name:?} {runtime:?}");
+            assert_eq!(
+                name.bottom(),
+                runtime.bottom(),
+                "{width}: {name:?} {runtime:?}"
+            );
+            assert!(model.bottom() <= bar.bottom(), "{width}: {model:?} {bar:?}");
         }
     }
 

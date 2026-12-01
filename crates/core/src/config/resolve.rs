@@ -109,6 +109,7 @@ pub fn validate_layer(flat: &Flat, layer: &str) -> Result<()> {
             keys::find(path).ok_or_else(|| unknown_key(&format!("'{path}' in {layer}"), path))?;
         match (key.kind, v) {
             (Kind::Bool, Value::Bool(_)) | (Kind::Str, Value::String(_)) => {}
+            (Kind::Enum(_), Value::Bool(_)) if keys::is_ui_style_switch(path) => {}
             (Kind::Enum(vals), Value::String(s)) => {
                 if !vals.contains(&s.as_str()) {
                     let why = match keys::retired_stt_model(s) {

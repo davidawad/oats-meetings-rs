@@ -2769,26 +2769,44 @@
           "additionalProperties": false,
           "properties": {
             "bezels": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "theme",
+                    "on",
+                    "off",
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
               "default": "theme",
               "description": "Bezels: card frames and inset panels (a filled, outlined, rounded surface). off lays their content straight on the window. theme keeps the theme's.",
-              "enum": [
-                "theme",
-                "on",
-                "off"
-              ],
-              "type": "string",
               "x-reload": "live",
               "x-ui": true
             },
             "borders": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "theme",
+                    "on",
+                    "off",
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
               "default": "theme",
               "description": "Hairline outlines on panels, controls and rows: on, off, or theme to keep the theme's.",
-              "enum": [
-                "theme",
-                "on",
-                "off"
-              ],
-              "type": "string",
               "x-reload": "live",
               "x-ui": true
             },
@@ -2806,26 +2824,44 @@
               "x-ui": true
             },
             "grid": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "theme",
+                    "on",
+                    "off",
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
               "default": "theme",
               "description": "The drafting-table grid behind the content: on, off, or theme to keep the theme's.",
-              "enum": [
-                "theme",
-                "on",
-                "off"
-              ],
-              "type": "string",
               "x-reload": "live",
               "x-ui": true
             },
             "mono": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "theme",
+                    "on",
+                    "off",
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
               "default": "theme",
               "description": "Draw the window's chrome (labels, buttons, tabs, transcript) in the theme's mono font instead of its sans: on, off, or theme to keep the theme's.",
-              "enum": [
-                "theme",
-                "on",
-                "off"
-              ],
-              "type": "string",
               "x-reload": "live",
               "x-ui": true
             },
@@ -2850,14 +2886,23 @@
               "x-ui": true
             },
             "shadows": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "theme",
+                    "on",
+                    "off",
+                    "true",
+                    "false"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
               "default": "theme",
               "description": "Drop shadows under menus and popovers: on, off, or theme to keep the theme's.",
-              "enum": [
-                "theme",
-                "on",
-                "off"
-              ],
-              "type": "string",
               "x-reload": "live",
               "x-ui": true
             }
