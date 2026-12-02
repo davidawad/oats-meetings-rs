@@ -152,7 +152,9 @@ pub const BINDINGS: &[Binding] = &[
     ),
     window("sessions-next", "Next session", "Sessions"),
     window("sessions-prev", "Previous session", "Sessions"),
-    window("sessions-open", "Open the session's notes", "Sessions"),
+    window("list-first", "First item in the current list", "Navigation"),
+    window("list-last", "Last item in the current list", "Navigation"),
+    window("sessions-open", "Open the selected item", "Navigation"),
     window(
         "search",
         "Search sessions, or settings on Settings",

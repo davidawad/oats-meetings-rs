@@ -2507,6 +2507,22 @@
               "x-reload": "live",
               "x-ui": true
             },
+            "list-first": {
+              "default": "home",
+              "description": "Select the first item in the current navigable list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "list-last": {
+              "default": "end",
+              "description": "Select the last item in the current navigable list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
             "note-save": {
               "default": "mod-s",
               "description": "Save Notes while editing. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
@@ -2589,7 +2605,7 @@
             },
             "sessions-next": {
               "default": "j, down",
-              "description": "Select the next session in the Sessions list; in an open Settings dropdown, move to the next option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "description": "Select the next item in Sessions, Templates, Calendar, Models or an open Settings dropdown. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
@@ -2597,7 +2613,7 @@
             },
             "sessions-open": {
               "default": "enter",
-              "description": "Open the selected session's notes; in an open Settings dropdown, pick the highlighted option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "description": "Open the selected session's notes or template editor; in an open Settings dropdown, pick the highlighted option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
@@ -2605,7 +2621,7 @@
             },
             "sessions-prev": {
               "default": "k, up",
-              "description": "Select the previous session in the Sessions list; in an open Settings dropdown, move to the previous option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "description": "Select the previous item in Sessions, Templates, Calendar, Models or an open Settings dropdown. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",

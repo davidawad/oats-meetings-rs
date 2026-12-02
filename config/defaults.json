@@ -292,6 +292,8 @@
       "edit-commit": "enter",
       "edit-next-field": "tab",
       "help": "?",
+      "list-first": "home",
+      "list-last": "end",
       "note-save": "mod-s",
       "privacy-toggle": "mod-shift-h",
       "quit": "mod-q",

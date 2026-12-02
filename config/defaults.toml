@@ -550,6 +550,10 @@ edit-commit = "enter"
 edit-next-field = "tab"
 # Show or hide the overlay listing every shortcut. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 help = "?"
+# Select the first item in the current navigable list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+list-first = "home"
+# Select the last item in the current navigable list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+list-last = "end"
 # Save Notes while editing. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 note-save = "mod-s"
 # Toggle hiding the window from screen capture. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
@@ -570,11 +574,11 @@ search = "/"
 session-list = "mod-r"
 # New session: clear the Live tab of the finished session it shows (it stays in Sessions), ready for the next Start. Only while idle. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 session-new = "mod-shift-n, n"
-# Select the next session in the Sessions list; in an open Settings dropdown, move to the next option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+# Select the next item in Sessions, Templates, Calendar, Models or an open Settings dropdown. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-next = "j, down"
-# Open the selected session's notes; in an open Settings dropdown, pick the highlighted option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+# Open the selected session's notes or template editor; in an open Settings dropdown, pick the highlighted option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-open = "enter"
-# Select the previous session in the Sessions list; in an open Settings dropdown, move to the previous option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+# Select the previous item in Sessions, Templates, Calendar, Models or an open Settings dropdown. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-prev = "k, up"
 # Open Settings on the microphone device row (audio.mic.device), as clicking the microphone in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 settings-mic-device = "m"

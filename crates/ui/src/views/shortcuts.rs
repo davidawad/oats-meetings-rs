@@ -179,22 +179,33 @@ impl MainWindow {
                 self.state.begin_edit(sessions::SEARCH, &q);
             }
             "sessions-next" | "sessions-prev" => {
-                if !self.step_session(id == "sessions-next") {
+                if !self.step_list(id == "sessions-next", cx) {
                     return false;
                 }
             }
-            "sessions-open" => {
-                let Some(sid) = self
-                    .state
-                    .selected
-                    .clone()
-                    .filter(|_| self.state.tab == Tab::Sessions)
-                else {
+            "list-first" | "list-last" => {
+                if !self.edge_list(id == "list-last", cx) {
                     return false;
-                };
-                cx.default_global::<Notes>().open(&self.engine, &sid);
-                self.switch_tab(Tab::Notes, cx);
+                }
             }
+            "sessions-open" => match self.state.tab {
+                Tab::Sessions => {
+                    let Some(sid) = self.state.selected.clone() else {
+                        return false;
+                    };
+                    cx.default_global::<Notes>().open(&self.engine, &sid);
+                    self.switch_tab(Tab::Notes, cx);
+                }
+                Tab::Templates => {
+                    let templates = cx.default_global::<Templates>();
+                    if templates.selected.is_none() || templates.draft.is_some() {
+                        return false;
+                    }
+                    templates.edit();
+                }
+                Tab::Models => {}
+                _ => return false,
+            },
             "settings-mic-device" => settings::focus_row(self, crate::view::MIC_DEVICE, cx),
             "settings-system-device" => settings::focus_row(self, crate::view::SYSTEM_DEVICE, cx),
             _ if id.starts_with("tab-") => {
@@ -233,6 +244,120 @@ impl MainWindow {
         };
         self.switch_tab(tabs[next_at], cx);
         true
+    }
+
+    fn step_list(&mut self, next: bool, cx: &mut Context<Self>) -> bool {
+        match self.state.tab {
+            Tab::Sessions => self.step_session(next),
+            Tab::Templates => {
+                let templates = cx.default_global::<Templates>();
+                let Some(items) = templates.items.as_ref() else {
+                    return false;
+                };
+                let Some(last) = items.len().checked_sub(1) else {
+                    return false;
+                };
+                let at = templates
+                    .selected
+                    .as_ref()
+                    .and_then(|selected| items.iter().position(|item| item.name == selected.name));
+                let index = match at {
+                    None => 0,
+                    Some(index) if next => (index + 1).min(last),
+                    Some(index) => index.saturating_sub(1),
+                };
+                let name = items[index].name.clone();
+                templates.select(self, &name);
+                true
+            }
+            Tab::Calendar => {
+                let cal = cx.default_global::<Cal>();
+                let Some(last) = cal.meetings.len().checked_sub(1) else {
+                    return false;
+                };
+                let index = match cal.selected {
+                    None => 0,
+                    Some(index) if next => (index + 1).min(last),
+                    Some(index) => index.saturating_sub(1),
+                };
+                crate::views::calendar::select_index(self, index, cx);
+                true
+            }
+            Tab::Models => {
+                let listing = crate::views::models::load(&self.engine);
+                let Some(last) = listing.rows.len().checked_sub(1) else {
+                    return false;
+                };
+                let at = listing.rows.iter().position(|row| row.selected);
+                let index = match at {
+                    None => 0,
+                    Some(index) if next => (index + 1).min(last),
+                    Some(index) => index.saturating_sub(1),
+                };
+                crate::views::models::select(self, &listing.rows[index].id);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn edge_list(&mut self, last: bool, cx: &mut Context<Self>) -> bool {
+        match self.state.tab {
+            Tab::Sessions => {
+                sessions::sync_hits(&mut self.state, &self.engine);
+                let ids: Vec<String> = sessions::visible(&self.state)
+                    .iter()
+                    .map(|row| row.id.clone())
+                    .collect();
+                let Some(id) = (if last { ids.last() } else { ids.first() }) else {
+                    return false;
+                };
+                self.state.sessions_ui.confirm = None;
+                self.state.select(&self.engine, id);
+                true
+            }
+            Tab::Templates => {
+                let templates = cx.default_global::<Templates>();
+                let Some(items) = templates.items.as_ref() else {
+                    return false;
+                };
+                let Some(item) = (if last { items.last() } else { items.first() }) else {
+                    return false;
+                };
+                let name = item.name.clone();
+                templates.select(self, &name);
+                true
+            }
+            Tab::Calendar => {
+                let len = cx.default_global::<Cal>().meetings.len();
+                let index = if last {
+                    len.checked_sub(1)
+                } else if len == 0 {
+                    None
+                } else {
+                    Some(0)
+                };
+                let Some(index) = index else {
+                    return false;
+                };
+                crate::views::calendar::select_index(self, index, cx);
+                true
+            }
+            Tab::Models => {
+                let listing = crate::views::models::load(&self.engine);
+                let Some(row) = (if last {
+                    listing.rows.last()
+                } else {
+                    listing.rows.first()
+                }) else {
+                    return false;
+                };
+                let id = row.id.clone();
+                crate::views::models::select(self, &id);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// An engine action off the UI thread (as the menus run it), then the lists reload.
@@ -801,6 +926,10 @@ mod tests {
             "stays on the last"
         );
         keys(cx, "k up");
+        assert_eq!(sel(&view, cx).as_ref(), Some(&order[0]));
+        keys(cx, "end");
+        assert_eq!(sel(&view, cx).as_ref(), Some(&order[2]));
+        keys(cx, "home");
         assert_eq!(sel(&view, cx).as_ref(), Some(&order[0]));
         view.read_with(cx, |v, _| assert_eq!(v.state.transcript.len(), 1));
         // / opens the search box; what follows is typed into it, Enter applies it.
