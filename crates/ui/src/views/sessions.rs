@@ -906,7 +906,8 @@ fn session_row(
     let dot = || div().flex_none().text_color(rgb(t.faint)).child("·");
     let mut meta = div()
         .flex()
-        .flex_wrap()
+        .flex_nowrap()
+        .overflow_hidden()
         .gap(px(6.))
         .min_w_0()
         .text_size(theme::meta_size(&t))
@@ -929,6 +930,10 @@ fn session_row(
         meta = meta.child(dot()).child(
             div()
                 .debug_selector(|| format!("session-speakers-{}", s.id))
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
                 .child(m),
         );
     }
@@ -949,26 +954,28 @@ fn session_row(
                 .min_w_0()
                 .items_start()
                 .gap(px(8.))
-                .child(chip(
-                    format!("session-bulk-{}", s.id),
-                    if bulk_sel { "✓" } else { "x" },
-                    if bulk_sel {
-                        Kind::Primary
-                    } else {
-                        Kind::Secondary
-                    },
-                    cx,
-                    move |this, _, cx| {
-                        if this.state.sessions_ui.selected.contains(&bulk_id) {
-                            this.state.sessions_ui.selected.remove(&bulk_id);
+                .when(!w.state.sessions_ui.selected.is_empty(), |d| {
+                    d.child(chip(
+                        format!("session-bulk-{}", s.id),
+                        if bulk_sel { "✓" } else { "□" },
+                        if bulk_sel {
+                            Kind::Primary
                         } else {
-                            this.state.sessions_ui.selected.insert(bulk_id.clone());
-                        }
-                        this.state.sessions_ui.selection_anchor = Some(bulk_id.clone());
-                        cx.stop_propagation();
-                        cx.notify();
-                    },
-                ))
+                            Kind::Secondary
+                        },
+                        cx,
+                        move |this, _, cx| {
+                            if this.state.sessions_ui.selected.contains(&bulk_id) {
+                                this.state.sessions_ui.selected.remove(&bulk_id);
+                            } else {
+                                this.state.sessions_ui.selected.insert(bulk_id.clone());
+                            }
+                            this.state.sessions_ui.selection_anchor = Some(bulk_id.clone());
+                            cx.stop_propagation();
+                            cx.notify();
+                        },
+                    ))
+                })
                 .child(
                     div()
                         .flex()
@@ -1487,6 +1494,12 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
         .iter()
         .map(|line| line.speaker.clone())
         .collect::<BTreeSet<_>>();
+    let editing_speaker = w
+        .state
+        .edit
+        .as_ref()
+        .is_some_and(|e| e.path == SPEAKER_NAME);
+    let active_speaker = w.state.sessions_ui.speaker_id.as_deref();
     let speaker_controls = div()
         .flex()
         .flex_wrap()
@@ -1498,14 +1511,37 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                 .get(&speaker)
                 .cloned()
                 .unwrap_or_else(|| speaker.to_string());
-            let selector = format!("speaker-rename-{speaker}");
-            chip(
-                selector,
-                format!("Rename {label}"),
-                Kind::Secondary,
-                cx,
-                move |this, window, cx| open_speaker_name(this, &speaker, &label, window, cx),
-            )
+            let color = theme::current().speaker(&speaker);
+            let selector = format!("speaker-chip-{speaker}");
+            let edit = active_speaker == Some(speaker.as_str()) && editing_speaker;
+            div()
+                .flex()
+                .items_center()
+                .gap(px(3.))
+                .px(px(7.))
+                .h(px(26.))
+                .corners(theme::Radius::Pill)
+                .bg(rgb(theme::current().rec_soft))
+                .text_color(rgb(color))
+                .font_family(theme::mono())
+                .text_size(px(12.))
+                .child(if edit {
+                    "✎".to_string()
+                } else {
+                    label.clone()
+                })
+                .when(!edit, |d| {
+                    d.child(
+                        div()
+                            .cursor_pointer()
+                            .text_color(rgb(color))
+                            .child("✎")
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                open_speaker_name(this, &speaker, &label, window, cx)
+                            })),
+                    )
+                })
+                .debug_selector(|| selector)
         }));
     let editing = w.state.edit.as_ref().map(|e| e.path);
     let full_title = title_of(s);
@@ -1566,56 +1602,55 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
     }
     if editing == Some(SPEAKER_NAME) {
         let global = w.state.sessions_ui.speaker_global;
+        let speaker_label = active_speaker
+            .and_then(|id| labels.get(id))
+            .cloned()
+            .unwrap_or_default();
         col = col.child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .child(input(
-                    w,
-                    SPEAKER_NAME,
-                    "",
-                    "New speaker label",
-                    w.state
-                        .edit
-                        .as_ref()
-                        .map(|edit| edit.buf.clone())
-                        .unwrap_or_default(),
-                    cx,
-                ))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(5.))
-                        .child(chip(
-                            "speaker-rename-session",
-                            "This session",
-                            if global {
-                                Kind::Secondary
-                            } else {
-                                Kind::Primary
-                            },
-                            cx,
-                            |this, _, cx| {
-                                this.state.sessions_ui.speaker_global = false;
-                                cx.notify();
-                            },
-                        ))
-                        .child(chip(
-                            "speaker-rename-global",
-                            "All sessions",
-                            if global {
-                                Kind::Primary
-                            } else {
-                                Kind::Secondary
-                            },
-                            cx,
-                            |this, _, cx| {
-                                this.state.sessions_ui.speaker_global = true;
-                                cx.notify();
-                            },
-                        )),
-                ),
+            div().flex().flex_col().gap(px(6.)).child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_color(rgb(
+                                theme::current().speaker(active_speaker.unwrap_or("you"))
+                            ))
+                            .child(speaker_label),
+                    )
+                    .child(input(
+                        w,
+                        SPEAKER_NAME,
+                        "",
+                        "New speaker label",
+                        w.state
+                            .edit
+                            .as_ref()
+                            .map(|edit| edit.buf.clone())
+                            .unwrap_or_default(),
+                        cx,
+                    ))
+                    .child(chip(
+                        "speaker-rename-global",
+                        if global {
+                            "✓ Rename across all sessions"
+                        } else {
+                            "Rename across all sessions"
+                        },
+                        if global {
+                            Kind::Primary
+                        } else {
+                            Kind::Secondary
+                        },
+                        cx,
+                        |this, _, cx| {
+                            this.state.sessions_ui.speaker_global =
+                                !this.state.sessions_ui.speaker_global;
+                            cx.notify();
+                        },
+                    )),
+            ),
         );
     }
     col.into_any_element()

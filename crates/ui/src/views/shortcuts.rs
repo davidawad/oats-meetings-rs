@@ -81,6 +81,16 @@ impl MainWindow {
             return used;
         }
         let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
+        if self.state.tab == Tab::Sessions
+            && self.state.edit.is_none()
+            && !command
+            && k.key.eq_ignore_ascii_case("x")
+        {
+            if let Some(id) = self.state.selected.clone() {
+                crate::views::sessions::select_row(&mut self.state, &id, false, true);
+                return true;
+            }
+        }
         if self.state.edit.is_some() {
             let map = self.keymap();
             if self.state.tab == Tab::Settings
