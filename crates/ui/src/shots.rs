@@ -1,0 +1,260 @@
+//! Offscreen PNG renders of a view (dot-4uzgol.146): the real `MainWindow` drawn by GPUI's
+//! headless wgpu renderer (`HeadlessAppContext`) under the real text system and the bundled fonts.
+//!
+//! Runs only when `OATS_RENDER_DIR` names an output directory, since it needs a Vulkan driver
+//! (inside the pod: lavapipe from nix mesa, `VK_ICD_FILENAMES=<mesa>/share/vulkan/icd.d/lvp_icd.x86_64.json`,
+//! after `source ci/nix-env.sh`):
+//!
+//! ```sh
+//! OATS_RENDER_DIR=/tmp/shots cargo test -p oats-ui --lib shots -- --nocapture
+//! ```
+
+use std::path::Path;
+use std::sync::Arc;
+
+use chrono::{DateTime, Duration as Span, Utc};
+use gpui::{px, size, AppContext, HeadlessAppContext};
+use serde_json::{json, Value};
+
+use crate::state::Tab;
+use crate::testutil;
+use crate::view::MainWindow;
+
+/// One fixture session: its offset back from now, metadata and transcript.
+struct Fixture {
+    id: &'static str,
+    ago: Span,
+    title: &'static str,
+    event: Option<&'static str>,
+    minutes: i64,
+    engine: &'static str,
+    speakers: &'static [&'static str],
+    names: Value,
+    lines: &'static [&'static str],
+    audio_kib: u64,
+    pending: bool,
+    tags: &'static [&'static str],
+}
+
+fn fixtures() -> Vec<Fixture> {
+    vec![
+        Fixture {
+            id: "session_standup",
+            ago: Span::hours(1),
+            title: "Weekly product standup",
+            event: Some("Weekly product standup"),
+            minutes: 24,
+            engine: "parakeet-tdt-0.6b-v3",
+            speakers: &["you", "remote_1", "remote_2"],
+            names: json!({"remote_1": "Dana", "remote_2": "Priya"}),
+            lines: &["Morning, let's start with the release.", "The build is green."],
+            audio_kib: 22_800,
+            pending: false,
+            tags: &["work"],
+        },
+        Fixture {
+            id: "session_live_notes",
+            ago: Span::minutes(20),
+            title: "",
+            event: None,
+            minutes: 6,
+            engine: "parakeet-tdt-0.6b-v3",
+            speakers: &[],
+            names: json!({}),
+            lines: &[],
+            audio_kib: 5_600,
+            pending: true,
+            tags: &[],
+        },
+        Fixture {
+            id: "session_budget",
+            ago: Span::hours(4),
+            title: "",
+            event: None,
+            minutes: 41,
+            engine: "whisper-base.en",
+            speakers: &["you", "remote_1"],
+            names: json!({}),
+            lines: &[
+                "So the quarterly budget review moved to Thursday because finance needs the numbers first",
+                "Fine by me.",
+            ],
+            audio_kib: 38_900,
+            pending: false,
+            tags: &[],
+        },
+        Fixture {
+            id: "session_design",
+            ago: Span::hours(27),
+            title: "Design review: the drafting-table redesign of every tab, the sidebar, the record strip and the settings search",
+            event: Some("Design review"),
+            minutes: 63,
+            engine: "parakeet-tdt-0.6b-v3",
+            speakers: &["you", "remote_1", "remote_2", "remote_3", "remote_4", "remote_5"],
+            names: json!({"remote_1": "Alexandra Montgomery", "remote_2": "Bartholomew Okonkwo", "remote_3": "Chen Wei", "remote_4": "Dmitri Volkov", "remote_5": "Esperanza Delgado"}),
+            lines: &["Let's walk the sessions tab first."],
+            audio_kib: 61_000,
+            pending: false,
+            tags: &["design", "review"],
+        },
+        Fixture {
+            id: "session_one_on_one",
+            ago: Span::hours(30),
+            title: "1:1 with Sam",
+            event: Some("1:1 with Sam"),
+            minutes: 28,
+            engine: "parakeet-tdt-0.6b-v3",
+            speakers: &["you", "remote_1"],
+            names: json!({"remote_1": "Sam"}),
+            lines: &["How was the offsite?"],
+            audio_kib: 26_100,
+            pending: false,
+            tags: &[],
+        },
+        Fixture {
+            id: "session_failed",
+            ago: Span::hours(52),
+            title: "Vendor call",
+            event: None,
+            minutes: 3,
+            engine: "",
+            speakers: &[],
+            names: json!({}),
+            lines: &[],
+            audio_kib: 120,
+            pending: false,
+            tags: &[],
+        },
+        Fixture {
+            id: "session_interview",
+            ago: Span::hours(76),
+            title: "Candidate interview: backend",
+            event: Some("Candidate interview: backend"),
+            minutes: 55,
+            engine: "whisper-small.en",
+            speakers: &["you", "remote_1"],
+            names: json!({"remote_1": "Jordan"}),
+            lines: &["Tell me about a system you scaled."],
+            audio_kib: 51_300,
+            pending: false,
+            tags: &["hiring"],
+        },
+        Fixture {
+            id: "session_retro",
+            ago: Span::hours(150),
+            title: "Sprint retro",
+            event: Some("Sprint retro"),
+            minutes: 47,
+            engine: "parakeet-tdt-0.6b-v3",
+            speakers: &["you", "remote_1", "remote_2", "remote_3"],
+            names: json!({"remote_1": "Dana", "remote_2": "Priya", "remote_3": "Lee"}),
+            lines: &["What went well this sprint?"],
+            audio_kib: 44_000,
+            pending: false,
+            tags: &["work"],
+        },
+    ]
+}
+
+/// Write the eight fixture sessions under `dir/sessions`, started relative to `now`.
+pub(crate) fn seed_fixtures(dir: &Path, now: DateTime<Utc>) {
+    for f in fixtures() {
+        let d = dir.join("sessions").join(f.id);
+        std::fs::create_dir_all(&d).expect("session dir");
+        let start = now - f.ago;
+        let end = start + Span::minutes(f.minutes);
+        let mut meta = json!({
+            "id": f.id, "title": f.title, "startedAt": start.to_rfc3339(),
+            "endedAt": end.to_rfc3339(), "utteranceCount": f.lines.len(), "hasNotes": false,
+            "engine": f.engine, "speakerNames": f.names, "tags": f.tags,
+            "x_oats": {"schemaVersion": 1, "durationMs": f.minutes * 60_000, "audioFile": "audio.wav"},
+        });
+        if let Some(e) = f.event {
+            meta["calendarEvent"] = json!({"title": e});
+        }
+        if f.pending {
+            meta["x_oats"]["transcribePending"] = json!(true);
+        }
+        std::fs::write(d.join("session.json"), meta.to_string()).expect("session.json");
+        let audio = std::fs::File::create(d.join("audio.wav")).expect("audio");
+        audio.set_len(f.audio_kib * 1024).expect("audio size");
+        let transcript: String = f
+            .lines
+            .iter()
+            .enumerate()
+            .map(|(i, text)| {
+                let speaker = f
+                    .speakers
+                    .get(i % f.speakers.len().max(1))
+                    .unwrap_or(&"you");
+                format!("{}\n", json!({"speaker": speaker, "text": text}))
+            })
+            .collect();
+        // Every listed speaker speaks once more, so the list shows them all.
+        let rest: String = f
+            .speakers
+            .iter()
+            .map(|s| format!("{}\n", json!({"speaker": s, "text": "Mm-hm."})))
+            .collect();
+        if !f.lines.is_empty() {
+            std::fs::write(d.join("transcript.final.jsonl"), transcript + &rest)
+                .expect("transcript");
+        }
+    }
+}
+
+/// Render the Sessions tab with the fixtures under each theme to `<out>/sessions-<theme>.png`.
+fn render_sessions(out: &Path) {
+    let gruvbox = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../core/tests/fixtures/omarchy/gruvbox/colors.toml");
+    let themes: [(&str, Vec<(&str, Value)>); 3] = [
+        ("dark", vec![("ui.theme", json!("dark"))]),
+        ("light", vec![("ui.theme", json!("light"))]),
+        (
+            "gruvbox-omarchy",
+            vec![
+                ("ui.theme", json!("omarchy")),
+                ("ui.omarchy_colors", json!(gruvbox.to_string_lossy())),
+            ],
+        ),
+    ];
+    std::fs::create_dir_all(out).expect("render dir");
+    for (name, keys) in themes {
+        let (engine, dir) = testutil::engine(&keys);
+        seed_fixtures(dir.path(), Utc::now());
+        let platform = gpui_platform::current_platform(true);
+        let mut cx = HeadlessAppContext::with_platform(
+            platform.text_system(),
+            Arc::new(crate::kit::Assets),
+            gpui_platform::current_headless_renderer,
+        );
+        cx.update(|cx| crate::theme::load_fonts(cx));
+        let window = cx
+            .open_window(size(px(1100.), px(720.)), |_, cx| {
+                cx.new(|_| {
+                    let mut w = MainWindow::new(Arc::clone(&engine));
+                    w.state.tab = Tab::Sessions;
+                    w.state.select(&engine, "session_design");
+                    w
+                })
+            })
+            .expect("open window");
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, window, _| window.refresh())
+            .expect("refresh");
+        cx.run_until_parked();
+        let image = cx.capture_screenshot(window.into()).expect("screenshot");
+        let path = out.join(format!("sessions-{name}.png"));
+        image.save(&path).expect("save png");
+        println!("rendered {}", path.display());
+    }
+}
+
+#[test]
+fn sessions_view_renders_to_png() {
+    let Some(out) = std::env::var_os("OATS_RENDER_DIR") else {
+        eprintln!("skipped: set OATS_RENDER_DIR (needs a Vulkan driver)");
+        return;
+    };
+    render_sessions(Path::new(&out));
+}

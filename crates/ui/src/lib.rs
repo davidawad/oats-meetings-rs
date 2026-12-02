@@ -19,6 +19,8 @@ pub mod view;
 pub mod views;
 
 #[cfg(test)]
+mod shots;
+#[cfg(test)]
 mod testutil;
 
 pub use host::{run, run_env};
