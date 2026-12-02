@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.4.0 (2026-12-02)
+
+### Features
+
+- ui: collapse Sessions export controls (dot-4uzgol.157)
+- sessions: export bulk selections in all formats (dot-4uzgol.151)
+- ui: add Sessions export controls and shortcut (dot-4uzgol.151)
+- sessions: export sessions in text formats (dot-4uzgol.151)
+- ui: bulk manage Sessions (dot-4uzgol.148)
+- ui: rename speakers in sessions (dot-4uzgol.150)
+- ui: sync session playback with transcript (dot-4uzgol.149)
+- ui: redesign the Sessions list rows (dot-4uzgol.146)
+- ui: complete keyboard navigation (dot-4uzgol.144)
+- ui: navigate current lists by keyboard (dot-4uzgol.144)
+- ui: add configurable tab navigation (dot-4uzgol.144)
+- settings: preview icon appearance live (dot-4uzgol.142)
+- theme: auto-select icon style by OS (dot-4uzgol.143)
+- ui: add configurable icon shape and finishes (dot-4uzgol.141)
+- ui: use themed oats wordmark icon (dot-4uzgol.138)
+- ui: theme application icon (dot-4uzgol.137)
+
+### Fixes
+
+- ci: link aarch64 alsa-lib in the cross package build (dot-4uzgol.158)
+- ui: refine Sessions selection and speaker editing (dot-4uzgol.156)
+- ui: simplify Sessions selection and speaker rename (dot-4uzgol.156)
+- config: repair sessions shortcut schema (dot-4uzgol.151)
+- ui: distinguish export shortcut command (dot-4uzgol.151)
+- sessions: use safe ids for export names (dot-4uzgol.151)
+- ui: clamp the Sessions split and stop row overflow (dot-4uzgol.155)
+- ui: complete Sessions rebase repair (dot-4uzgol.148)
+- ui: polish sessions layout (dot-4uzgol.147)
+- ui: extend footer hairline full width (dot-4uzgol.145)
+- ui: align sidebar version with footer (dot-4uzgol.140)
+- ui: fit themed icon wordmark safely (dot-4uzgol.139)
+- icon: add safe padding to oats wordmark (dot-4uzgol.139)
+- ci: prefer nix cmake for linux packaging (dot-4uzgol.135)
+
+### Other
+
+- ui: cover Sessions bulk shortcuts (dot-4uzgol.148)
+- ui: refresh Sessions shots (dot-4uzgol.154)
+- ui: offscreen PNG renders of the Sessions view; before shots (dot-4uzgol.146)
+- ui: check icon shadow samples (dot-4uzgol.141)
+- ui: compare sidebar version text baseline (dot-4uzgol.140)
 ## 0.3.0 (2026-11-30)
 
 ### Features
