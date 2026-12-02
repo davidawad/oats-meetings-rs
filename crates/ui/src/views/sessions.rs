@@ -842,7 +842,6 @@ fn session_row(
     cx: &mut Context<MainWindow>,
 ) -> AnyElement {
     let t = theme::current();
-    let id = s.id.clone();
     let sel = w.state.selected.as_deref() == Some(s.id.as_str());
     let dot = || div().flex_none().text_color(rgb(t.faint)).child("·");
     let mut meta = div()
