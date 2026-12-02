@@ -758,13 +758,7 @@ impl MainWindow {
                 rail = rail.child(tab(g, cx));
             }
         }
-        rail.child(
-            kit::mono(concat!("v", env!("CARGO_PKG_VERSION")))
-                .mt_auto()
-                .p(px(10.))
-                .text_size(px(11.))
-                .text_color(rgb(t.faint)),
-        )
+        rail
     }
 
     /// A tab-bar click: views that cache engine reads reload them on entry.
@@ -1422,9 +1416,30 @@ impl MainWindow {
                         .children(self.grid())
                         .children(banner)
                         .child(body)
-                        .child(self.transcription_bars())
-                        .child(self.status_bar(source, cx)),
+                        .child(self.transcription_bars()),
                 ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .h(px(32.))
+                    .bg(rgb(t.side))
+                    .child(
+                        div()
+                            .w(px(176.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .px(px(10.))
+                            .outline_t(t.line)
+                            .outline_r(t.line)
+                            .text_size(px(12.))
+                            .text_color(rgb(t.dim))
+                            .debug_selector(|| "version-label".into())
+                            .child(concat!("v", env!("CARGO_PKG_VERSION"))),
+                    )
+                    .child(self.status_bar(source, cx)),
             )
     }
 }
@@ -2122,6 +2137,40 @@ mod tests {
                 "{width}: {name:?} {runtime:?}"
             );
             assert!(model.bottom() <= bar.bottom(), "{width}: {model:?} {bar:?}");
+        }
+    }
+
+    /// dot-4uzgol.140: the sidebar version and footer label share a baseline for every chrome
+    /// style preset, density, and base font size.
+    #[test]
+    fn sidebar_version_shares_the_footer_baseline_across_styles() {
+        for preset in ["none", "omarchy"] {
+            for density in ["theme", "compact", "regular", "comfortable"] {
+                for font_size in [10, 24] {
+                    let cfg = [
+                        ("ui.style.preset", json!(preset)),
+                        ("ui.style.density", json!(density)),
+                        ("ui.style.font_size", json!(font_size)),
+                    ];
+                    let (engine, _d) = testutil::engine(&cfg);
+                    let mut cx = TestAppContext::single();
+                    let (_view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+                    cx.run_until_parked();
+
+                    let version = cx.debug_bounds("version-label").expect("version label");
+                    let footer = cx.debug_bounds("status-left").expect("footer label");
+                    assert_eq!(
+                        version.top(),
+                        footer.top(),
+                        "{preset}/{density}/{font_size}: {version:?} {footer:?}"
+                    );
+                    assert_eq!(
+                        version.bottom(),
+                        footer.bottom(),
+                        "{preset}/{density}/{font_size}: {version:?} {footer:?}"
+                    );
+                }
+            }
         }
     }
 
