@@ -1,12 +1,14 @@
 //! Offscreen PNG renders of a view (dot-4uzgol.146): the real `MainWindow` drawn by GPUI's
 //! headless wgpu renderer (`HeadlessAppContext`) under the real text system and the bundled fonts.
 //!
-//! Runs only when `OATS_RENDER_DIR` names an output directory, since it needs a Vulkan driver
-//! (inside the pod: lavapipe from nix mesa, `VK_ICD_FILENAMES=<mesa>/share/vulkan/icd.d/lvp_icd.x86_64.json`,
-//! after `source ci/nix-env.sh`):
+//! Runs only when `OATS_RENDER_DIR` names an output directory. In the Linux pod, run
+//! `ci/render-shots.sh`: it sources `ci/nix-env.sh`, sets
+//! `VK_ICD_FILENAMES=$MESA/share/vulkan/icd.d/lvp_icd.x86_64.json`, and launches the
+//! test binary through nix glibc with nix gcc's libraries on the loader path. A plain
+//! pod-run cannot find a usable headless GPU adapter.
 //!
 //! ```sh
-//! OATS_RENDER_DIR=/tmp/shots cargo test -p oats-ui --lib shots -- --nocapture
+//! ci/render-shots.sh
 //! ```
 
 use std::path::Path;
