@@ -76,6 +76,8 @@ pub struct MainWindow {
     live_scroll: ScrollHandle,
     /// The Settings rows' scroll, reset when the search's Enter jumps to the first match.
     pub(crate) settings_scroll: ScrollHandle,
+    /// The Sessions list: its top group names the pinned day heading.
+    pub(crate) sessions_scroll: ScrollHandle,
     /// Where the view state goes when the window closes, for the next window to resume.
     keep: Option<Rc<RefCell<Option<State>>>>,
     /// The `(mic, system)` RMS levels for the meters, read each tick: the recording's, else the
@@ -226,6 +228,7 @@ impl MainWindow {
             focus: None,
             live_scroll: ScrollHandle::new(),
             settings_scroll: ScrollHandle::new(),
+            sessions_scroll: ScrollHandle::new(),
             keep: None,
             levels: (0., 0.),
             meter_source: "none",

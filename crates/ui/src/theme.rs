@@ -118,6 +118,20 @@ pub fn text_size(t: &Theme) -> Pixels {
     px(t.style.font_size as f32 + density_adjustment)
 }
 
+/// A list row's vertical padding on the 4px spacing scale: 8, 12 or 16 by density.
+pub fn row_pad(t: &Theme) -> Pixels {
+    px(match t.style.density {
+        Density::Compact => 8.,
+        Density::Regular => 12.,
+        Density::Comfortable => 16.,
+    })
+}
+
+/// Secondary text (a row's meta line, a status chip): two points under the base size.
+pub fn meta_size(t: &Theme) -> Pixels {
+    text_size(t) - px(2.)
+}
+
 /// The sidebar wordmark size: 20px at the default 14px base text size.
 pub fn wordmark_size(t: &Theme) -> Pixels {
     px(t.style.font_size as f32 * 20. / 14.)

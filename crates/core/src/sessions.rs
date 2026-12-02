@@ -211,7 +211,56 @@ fn summary(l: &Loaded) -> Value {
         "tags": l.meta.get("tags").cloned().unwrap_or_else(|| json!([])),
         "schema_version": ext(&l.meta, "schemaVersion").cloned().unwrap_or(Value::Null),
         "path": l.dir,
+        "engine": s("engine").filter(|e| !e.is_empty()),
+        "duration_ms": duration_ms(l),
+        "transcribe_pending": ext(&l.meta, PENDING) == Some(&json!(true)),
+        "size_bytes": dir_size(&l.dir),
+        "speakers": first_seen(crate::speakers::ids(&utterances)),
+        "first_words": utterances.iter().map(utterance_text).find(|t| !t.trim().is_empty()),
+        "event_title": l.meta.get("calendarEvent").and_then(|e| e["title"].as_str()),
     })
+}
+
+/// The recording's length: `x_oats.durationMs`, else `endedAt` less `startedAt`; null when neither.
+fn duration_ms(l: &Loaded) -> Value {
+    if let Some(ms) = ext(&l.meta, "durationMs").and_then(Value::as_u64) {
+        return json!(ms);
+    }
+    let at = |k: &str| {
+        l.meta
+            .get(k)
+            .and_then(Value::as_str)
+            .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+    };
+    match (at("startedAt"), at("endedAt")) {
+        (Some(s), Some(e)) if e >= s => json!((e - s).num_milliseconds()),
+        _ => Value::Null,
+    }
+}
+
+/// Bytes on disk under `dir` (audio, transcripts, notes, logs); unreadable entries count nothing.
+fn dir_size(dir: &Path) -> u64 {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| match e.metadata() {
+            Ok(m) if m.is_dir() => dir_size(&e.path()),
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+/// The distinct ids in the order they first appear.
+fn first_seen<'a>(ids: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut seen = Vec::new();
+    for id in ids {
+        if !seen.contains(&id) {
+            seen.push(id);
+        }
+    }
+    seen
 }
 
 /// The words an utterance shows: the refined text when there is one, else the raw text.
@@ -1242,6 +1291,41 @@ mod tests {
         let r = s.import(&fixture_dir(), false).unwrap();
         assert_eq!(r["imported"], json!(fixture_ids()));
         assert_eq!(ids(&s.list(None, None).unwrap()), fixture_ids());
+    }
+
+    #[test]
+    fn list_carries_what_a_session_row_shows() {
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("store");
+        let dir = root.join("a");
+        std::fs::create_dir_all(&dir).unwrap();
+        let meta = json!({"id": "a", "startedAt": "2026-11-04T10:00:00Z",
+            "endedAt": "2026-11-04T10:30:00Z", "engine": "parakeet",
+            "calendarEvent": {"title": "Planning"}, "x_oats": {"transcribePending": true}});
+        std::fs::write(dir.join("session.json"), meta.to_string()).unwrap();
+        std::fs::write(
+            dir.join("transcript.final.jsonl"),
+            "{\"speaker\":\"you\",\"text\":\" \"}\n{\"speaker\":\"remote_1\",\"text\":\"hi all\"}\n{\"speaker\":\"you\",\"text\":\"ok\"}\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/blob"), [0u8; 100]).unwrap();
+        let v = Store::new(root).list(None, None).unwrap();
+        let r = &v["sessions"][0];
+        assert_eq!(r["engine"], "parakeet");
+        assert_eq!(r["duration_ms"], 30 * 60 * 1000, "endedAt less startedAt");
+        assert_eq!(r["transcribe_pending"], true);
+        assert_eq!(r["speakers"], json!(["you", "remote_1"]));
+        assert_eq!(r["first_words"], "hi all", "the first utterance with words");
+        assert_eq!(r["event_title"], "Planning");
+        let files: u64 = ["session.json", "transcript.final.jsonl", "sub/blob"]
+            .iter()
+            .map(|f| std::fs::metadata(dir.join(f)).unwrap().len())
+            .sum();
+        assert_eq!(
+            r["size_bytes"], files,
+            "every file, subdirectories included"
+        );
     }
 
     #[test]

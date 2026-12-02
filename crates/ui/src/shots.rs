@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{DateTime, Duration as Span, Utc};
-use gpui::{px, size, AppContext, HeadlessAppContext};
+use gpui::{point, px, size, AppContext, HeadlessAppContext};
 use serde_json::{json, Value};
 
 use crate::state::Tab;
@@ -215,6 +215,7 @@ fn render_sessions(out: &Path) {
             vec![
                 ("ui.theme", json!("omarchy")),
                 ("ui.omarchy_colors", json!(gruvbox.to_string_lossy())),
+                ("ui.style.preset", json!("omarchy")),
             ],
         ),
     ];
@@ -240,13 +241,30 @@ fn render_sessions(out: &Path) {
             })
             .expect("open window");
         cx.run_until_parked();
-        cx.update_window(window.into(), |_, window, _| window.refresh())
-            .expect("refresh");
-        cx.run_until_parked();
-        let image = cx.capture_screenshot(window.into()).expect("screenshot");
-        let path = out.join(format!("sessions-{name}.png"));
-        image.save(&path).expect("save png");
-        println!("rendered {}", path.display());
+        let shoot = |cx: &mut HeadlessAppContext, file: String| {
+            // Twice: the second frame lays out with the scroll bounds the first one recorded.
+            for _ in 0..2 {
+                cx.update_window(window.into(), |_, window, _| window.refresh())
+                    .expect("refresh");
+                cx.run_until_parked();
+            }
+            let image = cx.capture_screenshot(window.into()).expect("screenshot");
+            let path = out.join(file);
+            image.save(&path).expect("save png");
+            println!("rendered {}", path.display());
+        };
+        shoot(&mut cx, format!("sessions-{name}.png"));
+        if name == "dark" {
+            // Scrolled into Yesterday: its heading stays pinned over the list.
+            cx.update(|cx| {
+                window
+                    .update(cx, |w, _, _| {
+                        w.sessions_scroll.set_offset(point(px(0.), px(-260.)))
+                    })
+                    .expect("scroll")
+            });
+            shoot(&mut cx, format!("sessions-{name}-scrolled.png"));
+        }
     }
 }
 

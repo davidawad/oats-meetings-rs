@@ -141,15 +141,17 @@ fn label(path: &str, value: &str) -> String {
 
 /// The options whose label, value or detail contains `q` (case-insensitive); empty keeps all.
 pub fn filter(opts: &[Opt], q: &str) -> Vec<Opt> {
-    let q = q.trim().to_lowercase();
     opts.iter()
-        .filter(|o| {
-            [&o.label, &o.value, &o.detail]
-                .iter()
-                .any(|s| s.to_lowercase().contains(&q))
-        })
+        .filter(|o| hit(&[&o.label, &o.value, &o.detail], q))
         .cloned()
         .collect()
+}
+
+/// Whether one of `fields` contains `q`, trimmed and case-insensitive; an empty `q` always hits.
+/// The combobox filters its options with it, the Sessions search each word of its query.
+pub fn hit(fields: &[&str], q: &str) -> bool {
+    let q = q.trim().to_lowercase();
+    fields.iter().any(|s| s.to_lowercase().contains(&q))
 }
 
 /// What the closed field shows for the current value: its option's label, else the value as is.

@@ -75,13 +75,26 @@ impl Tab {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub struct SessionRow {
     pub id: String,
     pub title: String,
     pub started_at: String,
     pub utterances: u64,
     pub tags: Vec<String>,
+    /// The calendar event the session was recorded against, when one matched.
+    pub event_title: String,
+    /// The first utterance with words: what an untitled session is called.
+    pub first_words: String,
+    /// The speech-to-text model that wrote the transcript.
+    pub engine: String,
+    pub duration_ms: Option<u64>,
+    /// Speaker labels in the order they first speak (`[speakers]` and `speakerNames` applied).
+    pub speakers: Vec<String>,
+    /// Bytes on disk.
+    pub size_bytes: u64,
+    /// Saved as audio only, to be transcribed once the model is there (`transcribePending`).
+    pub pending: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -430,26 +443,45 @@ impl State {
     pub fn refresh(&mut self, engine: &Engine) {
         match model::dispatch(engine, "session-list", json!({})) {
             Ok(v) => {
+                let cfg = engine.snapshot();
+                let strings = |x: &Value| -> Vec<String> {
+                    x.as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                };
                 let mut rows: Vec<SessionRow> = v["sessions"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|x| SessionRow {
-                        id: s(x, "id"),
-                        title: s(x, "title"),
-                        started_at: s(x, "started_at"),
-                        utterances: x["utterance_count"].as_u64().unwrap_or(0),
-                        tags: x["tags"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter_map(Value::as_str)
-                            .map(str::to_string)
-                            .collect(),
+                    .map(|x| {
+                        let ids = strings(&x["speakers"]);
+                        let labels = speakers::Labels::new(
+                            &cfg.config.speakers,
+                            x["speaker_names"].as_object(),
+                            ids.iter().map(String::as_str),
+                        );
+                        SessionRow {
+                            id: s(x, "id"),
+                            title: s(x, "title"),
+                            started_at: s(x, "started_at"),
+                            utterances: x["utterance_count"].as_u64().unwrap_or(0),
+                            tags: strings(&x["tags"]),
+                            event_title: s(x, "event_title"),
+                            first_words: s(x, "first_words"),
+                            engine: s(x, "engine"),
+                            duration_ms: x["duration_ms"].as_u64(),
+                            speakers: ids.iter().map(|id| labels.label(id)).collect(),
+                            size_bytes: x["size_bytes"].as_u64().unwrap_or(0),
+                            pending: x["transcribe_pending"].as_bool().unwrap_or(false),
+                        }
                     })
                     .collect();
                 rows.sort_by(|a, b| b.started_at.cmp(&a.started_at).then(a.id.cmp(&b.id)));
                 self.sessions = rows;
+                self.sessions_ui.zone = Some(crate::views::calendar::display_zone(engine));
             }
             Err(e) => self.status = e.to_string(),
         }

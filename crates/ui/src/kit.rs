@@ -177,6 +177,11 @@ pub fn tag(label: impl Into<SharedString>, accent: bool) -> Div {
     } else {
         (t.raised, t.dim)
     };
+    pill(label, fg, bg)
+}
+
+/// A 20px pill in `fg` on `bg` (theme tokens): tags and status chips.
+pub fn pill(label: impl Into<SharedString>, fg: u32, bg: u32) -> Div {
     div()
         .flex()
         .flex_none()

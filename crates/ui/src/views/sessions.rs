@@ -6,17 +6,19 @@
 
 use std::sync::Arc;
 
-use chrono::{DateTime, Duration as Days, Utc};
+use chrono::{DateTime, Datelike, Duration as Days, Utc};
+use chrono_tz::Tz;
 use gpui::{div, prelude::*, px, rgb, AnyElement, Context, FontWeight, SharedString, Window};
 use oats_core::config::typed::DeleteMode;
 use oats_core::control::engine::Engine;
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::combo;
 use crate::kit::{self, Icon, Kind, Size};
 use crate::model;
 use crate::state::{Edit, SessionRow, State, Tab};
-use crate::theme;
+use crate::theme::{self, Skin};
 use crate::view::{edit_text, MainWindow};
 
 pub(crate) const RENAME: &str = "session:rename";
@@ -36,6 +38,46 @@ pub struct Ui {
     pub hits: BTreeMap<String, String>,
     /// The query and session list `hits` were computed for; a change to either re-runs the search.
     hits_for: Option<(String, Vec<SessionRow>)>,
+    /// Sessions whose last `session-transcribe` in this window failed.
+    pub failed: BTreeSet<String>,
+    /// The display zone (`ui.tz`) days and times are read on; set by `State::refresh`, UTC before.
+    pub zone: Option<Tz>,
+}
+
+/// Where a session's transcript stands, as its row's status chip says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Status {
+    /// Recorded and transcribed.
+    Recorded,
+    /// Being transcribed now, or saved as audio to be transcribed once the model is there.
+    Transcribing,
+    /// No transcript came of it: the last transcribe failed, or the recording holds no speech.
+    Failed,
+}
+
+impl Status {
+    pub fn label(self) -> &'static str {
+        match self {
+            Status::Recorded => "recorded",
+            Status::Transcribing => "transcribing",
+            Status::Failed => "failed",
+        }
+    }
+}
+
+/// A session's status: a running transcribe wins, then a failed one, then the pending mark.
+pub fn status(s: &SessionRow, ui: &Ui) -> Status {
+    if ui.transcribing.as_deref() == Some(s.id.as_str()) {
+        Status::Transcribing
+    } else if ui.failed.contains(&s.id) {
+        Status::Failed
+    } else if s.pending {
+        Status::Transcribing
+    } else if s.utterances == 0 {
+        Status::Failed
+    } else {
+        Status::Recorded
+    }
 }
 
 pub(crate) fn is_ours(path: &str) -> bool {
@@ -50,25 +92,43 @@ pub fn query(st: &State) -> &str {
     }
 }
 
-/// Every whitespace-separated word must appear (case-insensitively) in the title, id, start time
-/// or a tag; `#word` must match a tag exactly.
-pub fn matches(r: &SessionRow, q: &str) -> bool {
-    let hay = format!("{} {} {}", r.title, r.id, r.started_at).to_lowercase();
+/// Every whitespace-separated word must appear (case-insensitively, `combo::hit`) in what the row
+/// shows or holds: its title, calendar event, first words, id, start (RFC 3339 and the shown day
+/// and time on `tz`, "today", "mon 30 nov"), a speaker, the model or a tag; `#word` must match a
+/// tag exactly.
+pub fn matches(r: &SessionRow, q: &str, tz: Tz, now: DateTime<Utc>) -> bool {
+    let (day, time) = day_and_time(&r.started_at, tz, now);
+    let shown = title_of(r);
+    let mut fields: Vec<&str> = vec![
+        &shown,
+        &r.title,
+        &r.event_title,
+        &r.first_words,
+        &r.id,
+        &r.started_at,
+        &day,
+        &time,
+        &r.engine,
+    ];
+    fields.extend(r.speakers.iter().map(String::as_str));
+    fields.extend(r.tags.iter().map(String::as_str));
     q.split_whitespace().all(|w| {
         let w = w.to_lowercase();
         match w.strip_prefix('#') {
             Some(t) if !t.is_empty() => r.tags.iter().any(|x| x.to_lowercase() == t),
-            _ => hay.contains(&w) || r.tags.iter().any(|x| x.to_lowercase().contains(&w)),
+            _ => combo::hit(&fields, &w),
         }
     })
 }
 
-/// A session shows when its title, id, start or tags match, or its transcript does (`hits`).
+/// A session shows when what its row shows matches (`matches`), or its transcript does (`hits`).
 pub fn visible(st: &State) -> Vec<&SessionRow> {
     let q = query(st);
+    let tz = st.sessions_ui.zone.unwrap_or(Tz::UTC);
+    let now = Utc::now();
     st.sessions
         .iter()
-        .filter(|r| matches(r, q) || st.sessions_ui.hits.contains_key(&r.id))
+        .filter(|r| matches(r, q, tz, now) || st.sessions_ui.hits.contains_key(&r.id))
         .collect()
 }
 
@@ -189,6 +249,11 @@ pub fn transcribed(
     res: oats_core::config::Result<serde_json::Value>,
 ) {
     st.sessions_ui.transcribing = None;
+    if res.is_err() {
+        st.sessions_ui.failed.insert(id.to_string());
+    } else {
+        st.sessions_ui.failed.remove(id);
+    }
     st.status = match res {
         Ok(v) => format!(
             "Transcribed {id} ({})",
@@ -327,21 +392,20 @@ pub(crate) fn confirm_text(del_label: &str, s: &SessionRow) -> String {
     format!("{del_label} {}?", title_of(s))
 }
 
-fn title_of(s: &SessionRow) -> String {
-    if s.title.is_empty() {
-        s.id.clone()
-    } else {
-        s.title.clone()
-    }
+/// What a session is called: its title, else its calendar event, else its first words, else its id.
+pub(crate) fn title_of(s: &SessionRow) -> String {
+    [&s.title, &s.event_title, &s.first_words]
+        .into_iter()
+        .map(|t| t.trim())
+        .find(|t| !t.is_empty())
+        .unwrap_or(&s.id)
+        .to_string()
 }
 
 /// A session's day heading and start time on the display zone's clock (`ui.tz`): "Today",
-/// "Yesterday", else "Mon, Nov 2". An unparsable start groups under its own text.
-pub(crate) fn day_and_time(
-    started_at: &str,
-    tz: chrono_tz::Tz,
-    now: DateTime<Utc>,
-) -> (String, String) {
+/// "Yesterday", else "Mon 30 Nov" (with the year when it is not this one). An unparsable start
+/// groups under its own text.
+pub(crate) fn day_and_time(started_at: &str, tz: Tz, now: DateTime<Utc>) -> (String, String) {
     let Ok(at) = DateTime::parse_from_rfc3339(started_at) else {
         return (
             started_at.get(..10).unwrap_or("Undated").to_string(),
@@ -355,10 +419,198 @@ pub(crate) fn day_and_time(
         "Today".to_string()
     } else if Some(day) == today.checked_sub_signed(Days::days(1)) {
         "Yesterday".to_string()
+    } else if day.year() == today.year() {
+        at.format("%a %-d %b").to_string()
     } else {
-        at.format("%a, %b %-d %Y").to_string()
+        at.format("%a %-d %b %Y").to_string()
     };
     (label, at.format("%H:%M").to_string())
+}
+
+/// The rows under their day headings, in list order (newest first, so one pass groups them).
+pub(crate) fn groups<'r>(
+    rows: &[&'r SessionRow],
+    tz: Tz,
+    now: DateTime<Utc>,
+) -> Vec<(String, Vec<&'r SessionRow>)> {
+    let mut out: Vec<(String, Vec<&SessionRow>)> = Vec::new();
+    for r in rows {
+        let (day, _) = day_and_time(&r.started_at, tz, now);
+        match out.last_mut() {
+            Some((d, rs)) if *d == day => rs.push(r),
+            _ => out.push((day, vec![r])),
+        }
+    }
+    out
+}
+
+/// A recording's length: "45s", "24m", "1h 03m".
+pub(crate) fn duration_text(ms: u64) -> String {
+    let secs = ms / 1000;
+    let (h, m) = (secs / 3600, secs / 60 % 60);
+    match (h, m) {
+        (0, 0) => format!("{secs}s"),
+        (0, m) => format!("{m}m"),
+        (h, m) => format!("{h}h {m:02}m"),
+    }
+}
+
+/// Bytes on disk in decimal units: "512 B", "120 KB", "22.8 MB", "1.2 GB".
+pub(crate) fn size_text(bytes: u64) -> String {
+    let b = bytes as f64;
+    match bytes {
+        0..1_000 => format!("{bytes} B"),
+        1_000..1_000_000 => format!("{:.0} KB", b / 1e3),
+        1_000_000..1_000_000_000 => format!("{:.1} MB", b / 1e6),
+        _ => format!("{:.1} GB", b / 1e9),
+    }
+}
+
+/// Who spoke: one name, else the count then the names ("3 speakers: You, Dana, Priya"); the
+/// row ellipsizes a long list. None when the session has no transcript.
+pub(crate) fn speakers_text(names: &[String]) -> Option<String> {
+    match names {
+        [] => None,
+        [one] => Some(one.clone()),
+        all => Some(format!("{} speakers: {}", all.len(), all.join(", "))),
+    }
+}
+
+/// A one-line run of dim text that shrinks to an ellipsis.
+fn clipped(text: impl Into<SharedString>) -> gpui::Div {
+    div()
+        .min_w_0()
+        .overflow_hidden()
+        .text_ellipsis()
+        .whitespace_nowrap()
+        .child(text.into())
+}
+
+/// The status chip: quiet when recorded, warn while transcribing, err when it failed.
+fn status_chip(st: Status) -> gpui::Div {
+    let t = theme::current();
+    let (fg, bg) = match st {
+        Status::Recorded => (t.ok, t.raised),
+        Status::Transcribing => (t.warn, t.warn_soft),
+        Status::Failed => (t.err, t.rec_soft),
+    };
+    kit::pill(st.label(), fg, bg)
+}
+
+/// One session row: the title and its tags over a dim meta line (when, duration, speakers or the
+/// search snippet, model), then the status chip over the size on the right.
+fn session_row(
+    w: &MainWindow,
+    s: &SessionRow,
+    when: String,
+    words: &[String],
+    cx: &mut Context<MainWindow>,
+) -> AnyElement {
+    let t = theme::current();
+    let id = s.id.clone();
+    let sel = w.state.selected.as_deref() == Some(s.id.as_str());
+    let dot = || div().flex_none().text_color(rgb(t.faint)).child("·");
+    let mut meta = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .min_w_0()
+        .overflow_hidden()
+        .text_size(theme::meta_size(&t))
+        .text_color(rgb(t.dim))
+        .child(div().flex_none().child(when));
+    if let Some(ms) = s.duration_ms {
+        meta = meta
+            .child(dot())
+            .child(div().flex_none().child(duration_text(ms)));
+    }
+    // A transcript hit says why the row matched; otherwise the speakers.
+    let middle = w
+        .state
+        .sessions_ui
+        .hits
+        .get(&s.id)
+        .cloned()
+        .or_else(|| speakers_text(&s.speakers));
+    if let Some(m) = middle {
+        meta = meta
+            .child(dot())
+            .child(clipped(m).debug_selector(|| format!("session-speakers-{}", s.id)));
+    }
+    if !s.engine.is_empty() {
+        meta = meta
+            .child(dot())
+            .child(clipped(s.engine.clone()).max_w(px(160.)));
+    }
+    let (title_sel, row_sel) = (
+        format!("session-title-{}", s.id),
+        format!("session-{}", s.id),
+    );
+    kit::row(row_sel.clone(), sel)
+        .debug_selector(|| row_sel)
+        .py(theme::row_pad(&t))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .min_w_0()
+                        .child(
+                            clipped(title_of(s))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(t.text))
+                                .debug_selector(|| title_sel),
+                        )
+                        .children(s.tags.iter().map(|tag| {
+                            let hit = words
+                                .iter()
+                                .any(|w| !w.is_empty() && tag.to_lowercase().contains(w));
+                            kit::tag(tag.clone(), hit)
+                        })),
+                )
+                .child(meta),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .items_end()
+                .gap(px(4.))
+                .child(status_chip(status(s, &w.state.sessions_ui)))
+                .child(
+                    kit::mono(size_text(s.size_bytes))
+                        .text_size(theme::meta_size(&t))
+                        .text_color(rgb(t.faint)),
+                ),
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if this
+                .state
+                .edit
+                .as_ref()
+                .is_some_and(|e| e.path != SEARCH && is_ours(e.path))
+            {
+                this.state.cancel_edit();
+            }
+            this.state.sessions_ui.confirm = None;
+            this.state.select(&this.engine, &id);
+            cx.notify();
+        }))
+        .into_any_element()
+}
+
+/// A day heading: dim, on the window colour so it can sit over the rows it heads.
+fn day_head(day: impl Into<SharedString>) -> gpui::Div {
+    let t = theme::current();
+    kit::section(day).bg(rgb(t.bg))
 }
 
 fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
@@ -369,7 +621,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         w,
         SEARCH,
         &q,
-        "Search title, id, tags (#tag), transcript",
+        "Filter by title, speaker, date, #tag or transcript",
         q.clone(),
         cx,
     ));
@@ -379,7 +631,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                 .flex()
                 .gap(px(8.))
                 .items_center()
-                .text_size(px(12.))
+                .text_size(theme::meta_size(&t))
                 .text_color(rgb(t.dim))
                 .child(format!("{} of {}", rows.len(), w.state.sessions.len()))
                 .child(chip(
@@ -403,13 +655,14 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .collect();
     let tz = crate::views::calendar::display_zone(&w.engine);
     let now = Utc::now();
+    let days = groups(&rows, tz, now);
     let mut items = div()
         .id("sessions")
         .flex()
         .flex_col()
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scroll();
+        .size_full()
+        .overflow_y_scroll()
+        .track_scroll(&w.sessions_scroll);
     if rows.is_empty() {
         items = items.child(if w.state.sessions.is_empty() {
             kit::empty(
@@ -423,98 +676,57 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
             )
         });
     }
-    // Rows come newest first, so one pass groups them by day.
-    let mut group: Option<(String, gpui::Div)> = None;
-    for s in rows {
-        let (day, time) = day_and_time(&s.started_at, tz, now);
-        if group.as_ref().is_none_or(|(d, _)| *d != day) {
-            if let Some((d, panel)) = group.take() {
-                items = items.child(kit::section(d)).child(panel);
-            }
-            group = Some((day, kit::panel()));
+    for (day, members) in &days {
+        let mut panel = kit::panel().flex_none();
+        for s in members {
+            let (_, time) = day_and_time(&s.started_at, tz, now);
+            let when = if time.is_empty() {
+                day.clone()
+            } else {
+                format!("{day} {time}")
+            };
+            panel = panel.child(session_row(w, s, when, &words, cx));
         }
-        let id = s.id.clone();
-        let sel = w.state.selected.as_deref() == Some(s.id.as_str());
-        let snip = w
-            .state
-            .sessions_ui
-            .hits
-            .get(&s.id)
-            .cloned()
-            .unwrap_or_else(|| format!("{} · {}", kit::count(s.utterances, "line"), s.id));
-        let row = kit::row(format!("session-{}", s.id), sel)
-            .h(px(60.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(1.))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(title_of(s)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(rgb(t.dim))
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(snip),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .gap(px(5.))
-                    .children(s.tags.iter().map(|tag| {
-                        let hit = words
-                            .iter()
-                            .any(|w| !w.is_empty() && tag.to_lowercase().contains(w));
-                        kit::tag(tag.clone(), hit)
-                    })),
-            )
-            .child(
-                kit::mono(time)
-                    .flex_none()
-                    .text_size(px(12.))
-                    .text_color(rgb(t.dim)),
-            )
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if this
-                    .state
-                    .edit
-                    .as_ref()
-                    .is_some_and(|e| e.path != SEARCH && is_ours(e.path))
-                {
-                    this.state.cancel_edit();
-                }
-                this.state.sessions_ui.confirm = None;
-                this.state.select(&this.engine, &id);
-                cx.notify();
-            }));
-        if let Some((_, panel)) = group.as_mut() {
-            *panel = std::mem::replace(panel, div()).child(row);
-        }
+        items = items.child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .child(day_head(day.clone()))
+                .child(panel),
+        );
     }
-    if let Some((d, panel)) = group {
-        items = items.child(kit::section(d)).child(panel);
-    }
+    // The sticky heading: once the list scrolls, the day of the topmost group stays pinned over
+    // it (GPUI has no position: sticky; the scroll notifies the view, so it follows).
+    let scrolled = w.sessions_scroll.offset().y < px(0.);
+    let pinned = days
+        .get(w.sessions_scroll.top_item())
+        .filter(|_| scrolled)
+        .map(|(day, _)| {
+            day_head(day.clone())
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .outline_b(t.line)
+                .debug_selector(|| "sessions-sticky-day".into())
+        });
     div()
         .flex()
         .flex_col()
         .gap(px(8.))
-        .w(px(400.))
+        .w(px(420.))
         .flex_none()
+        .min_h_0()
         .child(search)
-        .child(items)
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(items)
+                .children(pinned),
+        )
         .into_any_element()
 }
 
@@ -748,20 +960,148 @@ mod tests {
             started_at: "2026-10-27T10:00:00Z".into(),
             utterances: 0,
             tags: tags.iter().map(|t| t.to_string()).collect(),
+            ..Default::default()
         }
+    }
+
+    fn at(rfc3339: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(rfc3339)
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     #[test]
     fn search_matches_every_word_against_title_id_and_tags() {
+        let now = at("2026-10-28T12:00:00Z");
+        let m = |r: &SessionRow, q: &str| matches(r, q, Tz::UTC, now);
         let r = row("Weekly Standup", &["work", "team-a"]);
-        assert!(matches(&r, ""));
-        assert!(matches(&r, "standup"));
-        assert!(matches(&r, "WEEKLY session_1"));
-        assert!(matches(&r, "team"));
-        assert!(matches(&r, "#work"));
-        assert!(!matches(&r, "#team"));
-        assert!(!matches(&r, "standup retro"));
-        assert!(matches(&r, "2026-10-27"));
+        assert!(m(&r, ""));
+        assert!(m(&r, "standup"));
+        assert!(m(&r, "WEEKLY session_1"));
+        assert!(m(&r, "team"));
+        assert!(m(&r, "#work"));
+        assert!(!m(&r, "#team"));
+        assert!(!m(&r, "standup retro"));
+        assert!(m(&r, "2026-10-27"));
+    }
+
+    #[test]
+    fn search_finds_speakers_the_shown_date_the_model_and_untitled_first_words() {
+        let now = at("2026-10-28T12:00:00Z");
+        let m = |r: &SessionRow, q: &str| matches(r, q, Tz::UTC, now);
+        let r = SessionRow {
+            speakers: vec!["You".into(), "Dana Scully".into()],
+            engine: "parakeet-tdt".into(),
+            first_words: "So the quarterly budget".into(),
+            ..row("", &[])
+        };
+        assert!(m(&r, "dana"));
+        assert!(m(&r, "yesterday 10:00"), "the relative day the row shows");
+        assert!(!m(&r, "today"));
+        assert!(m(&r, "parakeet"));
+        assert!(
+            m(&r, "quarterly"),
+            "an untitled session is called by its first words"
+        );
+        let older = SessionRow {
+            started_at: "2026-09-30T08:00:00Z".into(),
+            ..r.clone()
+        };
+        assert!(m(&older, "wed 30 sep"));
+        assert!(!m(&older, "yesterday"));
+    }
+
+    #[test]
+    fn the_combobox_filter_hit_is_what_the_session_search_uses() {
+        assert!(combo::hit(&["Weekly Standup", "x"], " STAND "));
+        assert!(combo::hit(&["a"], ""));
+        assert!(!combo::hit(&["a", "b"], "c"));
+    }
+
+    #[test]
+    fn rows_are_titled_by_title_event_first_words_then_id() {
+        let mut r = row("", &[]);
+        assert_eq!(title_of(&r), "session_1");
+        r.first_words = "  hello there ".into();
+        assert_eq!(title_of(&r), "hello there");
+        r.event_title = "Planning".into();
+        assert_eq!(title_of(&r), "Planning");
+        r.title = "Renamed".into();
+        assert_eq!(title_of(&r), "Renamed");
+    }
+
+    #[test]
+    fn rows_group_by_day_in_list_order() {
+        let now = at("2026-12-02T12:00:00Z");
+        let mk = |id: &str, start: &str| SessionRow {
+            id: id.into(),
+            started_at: start.into(),
+            ..Default::default()
+        };
+        let rows = [
+            mk("a", "2026-12-02T11:00:00Z"),
+            mk("b", "2026-12-02T08:00:00Z"),
+            mk("c", "2026-12-01T20:00:00Z"),
+            mk("d", "2026-11-30T09:00:00Z"),
+            mk("e", "2026-11-30T08:00:00Z"),
+            mk("f", "2025-12-25T08:00:00Z"),
+            mk("g", "garbage"),
+        ];
+        let refs: Vec<&SessionRow> = rows.iter().collect();
+        let got: Vec<(String, Vec<&str>)> = groups(&refs, Tz::UTC, now)
+            .into_iter()
+            .map(|(d, rs)| (d, rs.iter().map(|r| r.id.as_str()).collect()))
+            .collect();
+        let want: Vec<(String, Vec<&str>)> = vec![
+            ("Today".into(), vec!["a", "b"]),
+            ("Yesterday".into(), vec!["c"]),
+            ("Mon 30 Nov".into(), vec!["d", "e"]),
+            ("Thu 25 Dec 2025".into(), vec!["f"]),
+            ("Undated".into(), vec!["g"]),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn durations_sizes_and_speakers_read_short() {
+        assert_eq!(duration_text(45_000), "45s");
+        assert_eq!(duration_text(24 * 60_000 + 59_000), "24m");
+        assert_eq!(duration_text(63 * 60_000), "1h 03m");
+        assert_eq!(size_text(512), "512 B");
+        assert_eq!(size_text(122_880), "123 KB");
+        assert_eq!(size_text(23_347_200), "23.3 MB");
+        assert_eq!(size_text(1_200_000_000), "1.2 GB");
+        assert_eq!(speakers_text(&[]), None);
+        assert_eq!(speakers_text(&["You".into()]).as_deref(), Some("You"));
+        assert_eq!(
+            speakers_text(&["You".into(), "Dana".into(), "Priya".into()]).as_deref(),
+            Some("3 speakers: You, Dana, Priya")
+        );
+    }
+
+    #[test]
+    fn status_follows_the_transcribe_state() {
+        let mut ui = Ui::default();
+        let done = SessionRow {
+            utterances: 3,
+            ..row("a", &[])
+        };
+        let pending = SessionRow {
+            pending: true,
+            ..row("b", &[])
+        };
+        let empty = row("c", &[]);
+        assert_eq!(status(&done, &ui), Status::Recorded);
+        assert_eq!(status(&pending, &ui), Status::Transcribing);
+        assert_eq!(status(&empty, &ui), Status::Failed);
+        ui.failed.insert("session_1".into());
+        assert_eq!(status(&pending, &ui), Status::Failed, "the last try failed");
+        ui.transcribing = Some("session_1".into());
+        assert_eq!(
+            status(&empty, &ui),
+            Status::Transcribing,
+            "a retry is running"
+        );
     }
 
     fn typed(st: &mut State, path: &'static str, text: &str) {
@@ -1014,6 +1354,35 @@ mod tests {
         assert_eq!(delete_label(DeleteMode::Remove), "Delete");
     }
 
+    /// A long title and a long speaker list end in an ellipsis inside the row: neither widens it,
+    /// and the status chip and size stay on screen.
+    #[test]
+    fn long_titles_and_speaker_lists_ellipsize_inside_the_row() {
+        let (engine, dir) = testutil::engine(&[]);
+        crate::shots::seed_fixtures(dir.path(), Utc::now());
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        view.update(cx, |v, cx| {
+            v.state.tab = Tab::Sessions;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let row = cx.debug_bounds("session-session_design").expect("row");
+        for sel in [
+            "session-title-session_design",
+            "session-speakers-session_design",
+        ] {
+            let b = cx.debug_bounds(sel).expect(sel);
+            assert!(
+                b.right() < row.right() && b.left() >= row.left(),
+                "{sel} {b:?} inside {row:?}"
+            );
+        }
+        let short = cx.debug_bounds("session-session_one_on_one").expect("row");
+        assert_eq!(row.size.width, short.size.width, "rows share one width");
+        assert_eq!(row.size.height, short.size.height, "and one height");
+    }
+
     #[test]
     fn rows_group_under_today_yesterday_or_their_date_on_the_display_clock() {
         let now = DateTime::parse_from_rfc3339("2026-11-04T12:00:00Z")
@@ -1036,7 +1405,12 @@ mod tests {
         );
         assert_eq!(
             day_and_time("2026-10-27T10:00:00Z", utc, now).0,
-            "Tue, Oct 27 2026"
+            "Tue 27 Oct"
+        );
+        assert_eq!(
+            day_and_time("2025-10-27T10:00:00Z", utc, now).0,
+            "Mon 27 Oct 2025",
+            "another year says so"
         );
         assert_eq!(day_and_time("", utc, now).0, "Undated");
     }
