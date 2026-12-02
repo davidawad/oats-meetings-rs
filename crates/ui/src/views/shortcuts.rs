@@ -148,6 +148,25 @@ impl MainWindow {
             }
             "help" => self.keys.help = !self.keys.help,
             "back" => return self.back(cx),
+            "tabs-next" | "tabs-prev" => {
+                if !self.step_tab(id == "tabs-next", cx) {
+                    return false;
+                }
+            }
+            "view-back" => {
+                let Some(tab) = self.view_history.pop() else {
+                    return false;
+                };
+                self.forward_history.push(self.state.tab);
+                self.show_tab(tab, cx);
+            }
+            "view-forward" => {
+                let Some(tab) = self.forward_history.pop() else {
+                    return false;
+                };
+                self.view_history.push(self.state.tab);
+                self.show_tab(tab, cx);
+            }
             // On Settings it focuses that tab's search bar; anywhere else the Sessions search.
             "search" if self.state.tab == Tab::Settings => {
                 settings::begin_search(&mut self.state);
@@ -191,6 +210,28 @@ impl MainWindow {
             _ => return false,
         }
         cx.notify();
+        true
+    }
+
+    fn step_tab(&mut self, next: bool, cx: &mut Context<Self>) -> bool {
+        let tabs = [
+            Tab::Live,
+            Tab::Sessions,
+            Tab::Notes,
+            Tab::Templates,
+            Tab::Calendar,
+            Tab::Models,
+            Tab::Settings,
+        ];
+        let Some(at) = tabs.iter().position(|tab| *tab == self.state.tab) else {
+            return false;
+        };
+        let next_at = if next {
+            (at + 1) % tabs.len()
+        } else {
+            (at + tabs.len() - 1) % tabs.len()
+        };
+        self.switch_tab(tabs[next_at], cx);
         true
     }
 
@@ -633,12 +674,40 @@ mod tests {
         }
         // ui-state reports the active map, as this platform spells it.
         let d = dump(&view, cx);
-        assert_eq!(d["keys"]["map"]["tab-live"], json!(["1"]));
+        assert_eq!(
+            d["keys"]["map"]["tab-live"],
+            json!(["1", "alt-1", shortcuts::display("mod-1")])
+        );
         assert_eq!(d["keys"]["map"]["record-toggle"], json!(["space"]));
         assert_eq!(
             d["keys"]["map"]["record-stop"],
             json!([shortcuts::display("mod-shift-s"), "s"])
         );
+    }
+
+    #[test]
+    fn tab_navigation_wraps_and_uses_rebound_ui_keys() {
+        let (engine, _d) = testutil::engine(&[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+
+        keys(cx, "alt-down");
+        assert_eq!(dump(&view, cx)["tab"], "Sessions");
+        keys(cx, "7 alt-down");
+        assert_eq!(dump(&view, cx)["tab"], "Live");
+        keys(cx, "alt-up");
+        assert_eq!(dump(&view, cx)["tab"], "Settings");
+        keys(cx, "alt-left");
+        assert_eq!(dump(&view, cx)["tab"], "Live");
+        keys(cx, "alt-right");
+        assert_eq!(dump(&view, cx)["tab"], "Settings");
+
+        view.update(cx, |v, cx| v.rebind("tabs-next", "alt-j", cx))
+            .unwrap();
+        keys(cx, "alt-down");
+        assert_eq!(dump(&view, cx)["tab"], "Settings");
+        keys(cx, "alt-j");
+        assert_eq!(dump(&view, cx)["tab"], "Live");
     }
 
     #[test]

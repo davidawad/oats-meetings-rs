@@ -106,6 +106,10 @@ pub struct MainWindow {
     pub(crate) frames: u64,
     /// The keyboard: the `?` overlay and a Settings Rebind in progress (`views::shortcuts`).
     pub(crate) keys: views::shortcuts::Keys,
+    /// Tabs visited through the window, for keyboard back and forward.
+    pub(crate) view_history: Vec<Tab>,
+    /// Tabs entered after navigating backward.
+    pub(crate) forward_history: Vec<Tab>,
     /// Puts the keyboard back on the window when a focused editor goes away, so bare keys work.
     focus_lost: Option<Subscription>,
     /// What the meters and the record clock show: a tick that moves only them notifies this,
@@ -234,6 +238,8 @@ impl MainWindow {
             appearance: None,
             frames: 0,
             keys: views::shortcuts::Keys::default(),
+            view_history: Vec::new(),
+            forward_history: Vec::new(),
             focus_lost: None,
             meters: None,
             body: None,
@@ -765,6 +771,15 @@ impl MainWindow {
 
     /// A tab-bar click: views that cache engine reads reload them on entry.
     pub(crate) fn switch_tab(&mut self, t: Tab, cx: &mut Context<Self>) {
+        if self.state.tab != t {
+            self.view_history.push(self.state.tab);
+            self.forward_history.clear();
+        }
+        self.show_tab(t, cx);
+    }
+
+    /// Change the visible tab after the caller has updated history itself.
+    pub(crate) fn show_tab(&mut self, t: Tab, cx: &mut Context<Self>) {
         self.state.tab = t;
         self.state.cancel_edit();
         self.state.combo = None;

@@ -138,6 +138,8 @@ pub const BINDINGS: &[Binding] = &[
     window("tab-calendar", "Calendar", "Tabs"),
     window("tab-models", "Models", "Tabs"),
     window("tab-settings", "Settings", "Tabs"),
+    window("tabs-next", "Next tab", "Tabs"),
+    window("tabs-prev", "Previous tab", "Tabs"),
     window(
         "settings-mic-device",
         "Microphone device setting",
@@ -158,6 +160,8 @@ pub const BINDINGS: &[Binding] = &[
     ),
     action("session-list", "Reload the session list", "Sessions"),
     window("back", "Back", "Window"),
+    window("view-back", "Previous view", "Window"),
+    window("view-forward", "Next view", "Window"),
     window("help", "Show / hide this list", "Window"),
     action("privacy-toggle", "Hide from screen capture", "Window"),
     action("window-hide", "Hide the window", "Window"),
@@ -497,6 +501,40 @@ mod tests {
             assert_eq!(!b.window, manifest.contains(b.command), "{}", b.command);
             assert!(!b.label.is_empty() && !b.group.is_empty());
         }
+    }
+
+    #[test]
+    fn default_window_shortcuts_have_no_chord_conflicts() {
+        use oats_core::config::{
+            keys::{Def, KEYS},
+            shortcut,
+        };
+
+        let defaults: Vec<(&str, &str)> = BINDINGS
+            .iter()
+            .filter(|binding| {
+                !matches!(
+                    binding.command,
+                    "edit-commit"
+                        | "edit-cancel"
+                        | "edit-next-field"
+                        | "note-save"
+                        | "template-editor-save"
+                )
+            })
+            .filter_map(|binding| {
+                let path = format!("ui.keys.{}", binding.command);
+                KEYS.iter().find(|key| key.path == path).and_then(|key| {
+                    if let Def::S(value) = key.default {
+                        Some((binding.command, value))
+                    } else {
+                        None
+                    }
+                })
+            })
+            .collect();
+        assert_eq!(defaults.len(), BINDINGS.len() - 5);
+        assert_eq!(shortcut::clash(defaults), None);
     }
 
     #[test]

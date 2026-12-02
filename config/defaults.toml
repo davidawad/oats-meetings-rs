@@ -581,21 +581,29 @@ settings-mic-device = "m"
 # Open Settings on the system audio device row (audio.system.device), as clicking it in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 settings-system-device = "a"
 # Go to the Calendar tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-tab-calendar = "5"
+tab-calendar = "5, alt-5, mod-5"
 # Go to the Live tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-tab-live = "1"
+tab-live = "1, alt-1, mod-1"
 # Go to the Models tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-tab-models = "6"
+tab-models = "6, alt-6, mod-6"
 # Go to the Notes tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-tab-notes = "3"
+tab-notes = "3, alt-3, mod-3"
 # Go to the Sessions tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-tab-sessions = "2"
+tab-sessions = "2, alt-2, mod-2"
 # Go to the Settings tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-tab-settings = "7"
+tab-settings = "7, alt-7, mod-7"
 # Go to the Templates tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-tab-templates = "4"
+tab-templates = "4, alt-4, mod-4"
+# Select the next sidebar tab, wrapping from Settings to Live. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+tabs-next = "alt-down"
+# Select the previous sidebar tab, wrapping from Live to Settings. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+tabs-prev = "alt-up"
 # Save the template being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 template-editor-save = "mod-s, mod-enter"
+# Return to the previous tab in view history. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+view-back = "alt-left, mod-["
+# Move forward to the next tab in view history. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+view-forward = "alt-right, mod-]"
 # Hide the window. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 window-hide = "mod-w"
 # Show the window. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

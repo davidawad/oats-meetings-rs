@@ -2628,7 +2628,7 @@
               "x-ui": true
             },
             "tab-calendar": {
-              "default": "5",
+              "default": "5, alt-5, mod-5",
               "description": "Go to the Calendar tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
@@ -2636,7 +2636,7 @@
               "x-ui": true
             },
             "tab-live": {
-              "default": "1",
+              "default": "1, alt-1, mod-1",
               "description": "Go to the Live tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
@@ -2644,7 +2644,7 @@
               "x-ui": true
             },
             "tab-models": {
-              "default": "6",
+              "default": "6, alt-6, mod-6",
               "description": "Go to the Models tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
@@ -2652,7 +2652,7 @@
               "x-ui": true
             },
             "tab-notes": {
-              "default": "3",
+              "default": "3, alt-3, mod-3",
               "description": "Go to the Notes tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
@@ -2660,7 +2660,7 @@
               "x-ui": true
             },
             "tab-sessions": {
-              "default": "2",
+              "default": "2, alt-2, mod-2",
               "description": "Go to the Sessions tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
@@ -2668,7 +2668,7 @@
               "x-ui": true
             },
             "tab-settings": {
-              "default": "7",
+              "default": "7, alt-7, mod-7",
               "description": "Go to the Settings tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
@@ -2676,8 +2676,24 @@
               "x-ui": true
             },
             "tab-templates": {
-              "default": "4",
+              "default": "4, alt-4, mod-4",
               "description": "Go to the Templates tab. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "tabs-next": {
+              "default": "alt-down",
+              "description": "Select the next sidebar tab, wrapping from Settings to Live. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "tabs-prev": {
+              "default": "alt-up",
+              "description": "Select the previous sidebar tab, wrapping from Live to Settings. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
@@ -2686,6 +2702,22 @@
             "template-editor-save": {
               "default": "mod-s, mod-enter",
               "description": "Save the template being edited. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "view-back": {
+              "default": "alt-left, mod-[",
+              "description": "Return to the previous tab in view history. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "view-forward": {
+              "default": "alt-right, mod-]",
+              "description": "Move forward to the next tab in view history. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",
