@@ -2891,6 +2891,15 @@
           "x-reload": "live",
           "x-ui": true
         },
+        "sessions_list_width": {
+          "default": 48,
+          "description": "Percent of the Sessions content width used by the session list; drag the divider to adjust it.",
+          "maximum": 65,
+          "minimum": 35,
+          "type": "integer",
+          "x-reload": "live",
+          "x-ui": true
+        },
         "show_elapsed": {
           "default": true,
           "description": "Show the elapsed recording time (the record strip clock and the recording badge).",

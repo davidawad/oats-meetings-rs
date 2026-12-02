@@ -582,6 +582,14 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.sessions_list_width",
+        kind: Kind::Int { min: 35, max: 65 },
+        default: Def::I(48),
+        doc: "Percent of the Sessions content width used by the session list; drag the divider to adjust it.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.cursor_blink",
         kind: Kind::Duration { min_ms: 0, max_ms: MIN },
         default: Def::D(3 * SEC),

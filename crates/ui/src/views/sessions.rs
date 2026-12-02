@@ -8,7 +8,10 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Datelike, Duration as Days, Utc};
 use chrono_tz::Tz;
-use gpui::{div, prelude::*, px, rgb, AnyElement, Context, FontWeight, SharedString, Window};
+use gpui::{
+    div, prelude::*, px, rgb, AnyElement, Context, DefiniteLength, DragMoveEvent, FontWeight,
+    InteractiveElement, SharedString, Window,
+};
 use oats_core::config::typed::DeleteMode;
 use oats_core::control::engine::Engine;
 use serde_json::json;
@@ -42,6 +45,22 @@ pub struct Ui {
     pub failed: BTreeSet<String>,
     /// The display zone (`ui.tz`) days and times are read on; set by `State::refresh`, UTC before.
     pub zone: Option<Tz>,
+    /// Temporary width while the split handle is being dragged; persisted on drop.
+    pub list_width: Option<u32>,
+}
+
+struct SplitHandle;
+
+struct TitleTooltip(String);
+
+impl gpui::Render for TitleTooltip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .max_w(px(360.))
+            .p(px(8.))
+            .bg(rgb(theme::current().raised))
+            .child(self.0.clone())
+    }
 }
 
 /// Where a session's transcript stands, as its row's status chip says.
@@ -466,13 +485,12 @@ pub(crate) fn size_text(bytes: u64) -> String {
     }
 }
 
-/// Who spoke: one name, else the count then the names ("3 speakers: You, Dana, Priya"); the
-/// row ellipsizes a long list. None when the session has no transcript.
+/// A compact speaker count for the row. None when the session has no transcript.
 pub(crate) fn speakers_text(names: &[String]) -> Option<String> {
     match names {
         [] => None,
         [one] => Some(one.clone()),
-        all => Some(format!("{} speakers: {}", all.len(), all.join(", "))),
+        all => Some(format!("{} people", all.len())),
     }
 }
 
@@ -497,8 +515,7 @@ fn status_chip(st: Status) -> gpui::Div {
     kit::pill(st.label(), fg, bg)
 }
 
-/// One session row: the title and its tags over a dim meta line (when, duration, speakers or the
-/// search snippet, model), then the status chip over the size on the right.
+/// One session row: title, wrapping tags and concise metadata, with status and size at right.
 fn session_row(
     w: &MainWindow,
     s: &SessionRow,
@@ -512,10 +529,9 @@ fn session_row(
     let dot = || div().flex_none().text_color(rgb(t.faint)).child("·");
     let mut meta = div()
         .flex()
-        .items_center()
+        .flex_wrap()
         .gap(px(6.))
         .min_w_0()
-        .overflow_hidden()
         .text_size(theme::meta_size(&t))
         .text_color(rgb(t.dim))
         .child(div().flex_none().child(when));
@@ -533,14 +549,11 @@ fn session_row(
         .cloned()
         .or_else(|| speakers_text(&s.speakers));
     if let Some(m) = middle {
-        meta = meta
-            .child(dot())
-            .child(clipped(m).debug_selector(|| format!("session-speakers-{}", s.id)));
-    }
-    if !s.engine.is_empty() {
-        meta = meta
-            .child(dot())
-            .child(clipped(s.engine.clone()).max_w(px(160.)));
+        meta = meta.child(dot()).child(
+            div()
+                .debug_selector(|| format!("session-speakers-{}", s.id))
+                .child(m),
+        );
     }
     let (title_sel, row_sel) = (
         format!("session-title-{}", s.id),
@@ -557,24 +570,23 @@ fn session_row(
                 .min_w_0()
                 .gap(px(2.))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .min_w_0()
-                        .child(
-                            clipped(title_of(s))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(t.text))
-                                .debug_selector(|| title_sel),
-                        )
-                        .children(s.tags.iter().map(|tag| {
+                    div().flex().min_h(px(22.)).min_w_0().child(
+                        clipped(title_of(s))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(t.text))
+                            .debug_selector(|| title_sel),
+                    ),
+                )
+                .when(!s.tags.is_empty(), |d| {
+                    d.child(div().flex().flex_wrap().gap(px(4.)).min_w_0().children(
+                        s.tags.iter().map(|tag| {
                             let hit = words
                                 .iter()
                                 .any(|w| !w.is_empty() && tag.to_lowercase().contains(w));
                             kit::tag(tag.clone(), hit)
-                        })),
-                )
+                        }),
+                    ))
+                })
                 .child(meta),
         )
         .child(
@@ -662,6 +674,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .flex_col()
         .size_full()
         .overflow_y_scroll()
+        .pb(px(12.))
         .track_scroll(&w.sessions_scroll);
     if rows.is_empty() {
         items = items.child(if w.state.sessions.is_empty() {
@@ -704,10 +717,6 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .filter(|_| scrolled)
         .map(|(day, _)| {
             day_head(day.clone())
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
                 .outline_b(t.line)
                 .debug_selector(|| "sessions-sticky-day".into())
         });
@@ -715,17 +724,24 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(8.))
-        .w(px(420.))
-        .flex_none()
+        .flex_basis(DefiniteLength::Fraction(
+            w.state
+                .sessions_ui
+                .list_width
+                .unwrap_or(w.engine.snapshot().config.ui.sessions_list_width) as f32
+                / 100.,
+        ))
+        .flex_shrink_1()
         .min_h_0()
         .child(search)
         .child(
             div()
-                .relative()
+                .flex()
+                .flex_col()
                 .flex_1()
                 .min_h_0()
-                .child(items)
-                .children(pinned),
+                .children(pinned)
+                .child(items),
         )
         .into_any_element()
 }
@@ -834,6 +850,17 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                 }))
         }));
     let editing = w.state.edit.as_ref().map(|e| e.path);
+    let full_title = title_of(s);
+    let title_preview = full_title
+        .chars()
+        .enumerate()
+        .filter_map(|(index, ch)| (index < 78).then_some(ch))
+        .collect::<String>();
+    let title_preview = if full_title.chars().count() > 78 {
+        format!("{title_preview}…")
+    } else {
+        title_preview
+    };
     let mut col = div()
         .flex()
         .flex_col()
@@ -846,9 +873,17 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                 .gap(px(2.))
                 .child(
                     div()
+                        .id("session-detail-title")
+                        .tooltip({
+                            let title = full_title.clone();
+                            move |_, cx| cx.new(|_| TitleTooltip(title.clone())).into()
+                        })
+                        .max_h(px(44.))
+                        .overflow_hidden()
+                        .whitespace_normal()
                         .text_size(px(18.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(title_of(s)),
+                        .child(title_preview),
                 )
                 .child(
                     kit::mono(format!("{}  ·  {}", s.id, s.started_at))
@@ -918,18 +953,54 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         ))
     };
     detail = detail.child(kit::panel().flex_1().min_h_0().child(transcript));
+    let split = div()
+        .id("sessions-split")
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .on_drag_move::<SplitHandle>(cx.listener(
+            |this, event: &DragMoveEvent<SplitHandle>, _, cx| {
+                let width = event.bounds.size.width;
+                if width > px(0.) {
+                    let position = event.event.position.x - event.bounds.left();
+                    let percent = ((position / width) * 100.).round() as u32;
+                    this.state.sessions_ui.list_width = Some(percent.clamp(35, 65));
+                    cx.notify();
+                }
+            },
+        ))
+        .on_drop::<SplitHandle>(cx.listener(|this, _, _, cx| {
+            if let Some(width) = this.state.sessions_ui.list_width {
+                if this
+                    .engine
+                    .set("ui.sessions_list_width", &json!(width), "sessions-split")
+                    .is_ok()
+                {
+                    this.state.sessions_ui.list_width = None;
+                }
+                cx.notify();
+            }
+        }))
+        .child(list(w, cx))
+        .child(
+            div()
+                .id("sessions-split-handle")
+                .w(px(8.))
+                .flex_none()
+                .flex()
+                .justify_center()
+                .cursor_col_resize()
+                .child(div().w(px(1.)).h_full().bg(rgb(theme::current().line)))
+                .on_drag(SplitHandle, |_, _, _, cx| cx.new(|_| gpui::Empty)),
+        )
+        .child(detail);
     div()
         .flex()
         .flex_col()
         .size_full()
         .child(head)
-        .child(
-            kit::pad()
-                .flex_row()
-                .gap(px(22.))
-                .child(list(w, cx))
-                .child(detail),
-        )
+        .child(kit::pad().flex_row().child(split))
         .into_any_element()
 }
 
@@ -1075,7 +1146,7 @@ mod tests {
         assert_eq!(speakers_text(&["You".into()]).as_deref(), Some("You"));
         assert_eq!(
             speakers_text(&["You".into(), "Dana".into(), "Priya".into()]).as_deref(),
-            Some("3 speakers: You, Dana, Priya")
+            Some("3 people")
         );
     }
 
@@ -1354,10 +1425,9 @@ mod tests {
         assert_eq!(delete_label(DeleteMode::Remove), "Delete");
     }
 
-    /// A long title and a long speaker list end in an ellipsis inside the row: neither widens it,
-    /// and the status chip and size stay on screen.
+    /// Long titles and speaker metadata stay inside the row, while count labels remain unellipsized.
     #[test]
-    fn long_titles_and_speaker_lists_ellipsize_inside_the_row() {
+    fn long_titles_and_speaker_metadata_stay_inside_the_row() {
         let (engine, dir) = testutil::engine(&[]);
         crate::shots::seed_fixtures(dir.path(), Utc::now());
         let mut cx = TestAppContext::single();
@@ -1380,7 +1450,10 @@ mod tests {
         }
         let short = cx.debug_bounds("session-session_one_on_one").expect("row");
         assert_eq!(row.size.width, short.size.width, "rows share one width");
-        assert_eq!(row.size.height, short.size.height, "and one height");
+        assert!(
+            row.size.height >= short.size.height,
+            "tag wrapping can add row height"
+        );
     }
 
     #[test]

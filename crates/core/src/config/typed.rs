@@ -264,6 +264,7 @@ pub struct Ui {
     pub record_controls: bool,
     pub show_elapsed: bool,
     pub speaker_width: u32,
+    pub sessions_list_width: u32,
     pub start_hidden: bool,
     /// `ui.theme`: a built-in (`system`, `dark`, `light`, `omarchy`), a `ui.themes` key or a
     /// theme file's path (`crate::theme`).
