@@ -15,7 +15,8 @@
 
 use gpui::{
     anchored, canvas, deferred, div, point, prelude::*, px, rgb, AnyElement, Bounds, Context,
-    FontWeight, HighlightStyle, Pixels, ScrollHandle, SharedString, StyledText, Window,
+    FontWeight, HighlightStyle, Image, ImageFormat, Pixels, ScrollHandle, SharedString, StyledText,
+    Window,
 };
 use serde_json::json;
 
@@ -443,6 +444,121 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
         .into_any_element()
 }
 
+thread_local! {
+    static PREVIEW_PNG: std::cell::RefCell<Option<(theme::Theme, String, Vec<u8>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Same renderer and icon source used by the dock and window icon. The current theme carries the
+/// resolved shape, finish, font and colours, so a config reload naturally produces a new image.
+fn preview_png(w: &MainWindow) -> Result<Vec<u8>, String> {
+    let source = w.engine.snapshot().config.ui.icon.source.clone();
+    let mut preview_theme = w.theme;
+    if let Some(size) = w
+        .state
+        .edit
+        .as_ref()
+        .filter(|edit| edit.path == "ui.style.font_size")
+        .and_then(|edit| edit.buf.trim().parse::<u32>().ok())
+    {
+        preview_theme.style.font_size = size;
+    }
+    PREVIEW_PNG.with(|cache| {
+        if let Some((cached_theme, cached_source, png)) = cache.borrow().as_ref() {
+            if *cached_theme == preview_theme && *cached_source == source {
+                return Ok(png.clone());
+            }
+        }
+        let png = crate::icon_render::png_for(&source, preview_theme)?;
+        *cache.borrow_mut() = Some((preview_theme, source, png.clone()));
+        Ok(png)
+    })
+}
+
+/// The interactive icon preview and the shape/finish combinations next to Appearance settings.
+fn appearance_preview(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
+    use oats_core::theme::{IconShape, IconStyle};
+
+    let t = theme::current();
+    let png = preview_png(w).ok();
+    let image = png.map(|bytes| {
+        gpui::img(std::sync::Arc::new(Image::from_bytes(
+            ImageFormat::Png,
+            bytes,
+        )))
+        .size(px(128.))
+    });
+    let choices = ["square", "rounded", "squircle"];
+    let finishes = ["flat", "bigsur", "glass"];
+    let current_shape = match t.style.icon_shape {
+        IconShape::Square => "square",
+        IconShape::Rounded => "rounded",
+        IconShape::Squircle => "squircle",
+    };
+    let current_finish = match t.style.icon_style {
+        IconStyle::Flat => "flat",
+        IconStyle::BigSur => "bigsur",
+        IconStyle::Glass => "glass",
+    };
+    let mut combos = Vec::new();
+    for shape_name in choices {
+        for finish_name in finishes {
+            let selected = shape_name == current_shape && finish_name == current_finish;
+            let shape_value = shape_name.to_string();
+            let finish_value = finish_name.to_string();
+            combos.push(
+                div()
+                    .id(SharedString::from(format!(
+                        "icon-preview-{shape_name}-{finish_name}"
+                    )))
+                    .debug_selector(move || format!("icon-preview-{shape_name}-{finish_name}"))
+                    .px(px(9.))
+                    .py(px(6.))
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(rgb(if selected { t.accent } else { t.line }))
+                    .bg(rgb(if selected { t.accent_soft } else { t.surface }))
+                    .text_size(px(11.))
+                    .cursor_pointer()
+                    .child(format!("{shape_name} · {finish_name}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        set(this, "ui.icon.shape", json!(shape_value));
+                        set(this, "ui.icon.style", json!(finish_value));
+                        cx.notify();
+                    })),
+            );
+        }
+    }
+    div()
+        .id("appearance-icon-preview")
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .mb(px(12.))
+        .p(px(14.))
+        .rounded(px(8.))
+        .bg(rgb(t.surface))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .when_some(image, |row, image| row.child(image))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .text_color(rgb(t.text))
+                        .child("Icon preview")
+                        .child(div().text_size(px(12.)).text_color(rgb(t.dim)).child(
+                            "Updates with the selected theme, shape, finish and font size.",
+                        )),
+                ),
+        )
+        .child(div().flex().flex_wrap().gap(px(6.)).children(combos))
+        .into_any_element()
+}
+
 /// An empty layer over the row `focus_row` opened: once the row is laid out it scrolls the rows
 /// to it (after the frame, so the scroll is in place for the next one) and redraws.
 fn reveal_probe(w: &MainWindow, cx: &mut Context<MainWindow>) -> impl IntoElement {
@@ -582,6 +698,9 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                     ),
                 ),
         );
+        if g.name == "Appearance" {
+            col = col.child(appearance_preview(w, cx));
+        }
         if g.name == "Calendar" {
             col = col.child(super::calendar_sources::panel(w, cx));
         }
@@ -678,6 +797,41 @@ mod tests {
             );
             assert!(v.state.settings.iter().any(|g| g.name == "Appearance"));
         });
+    }
+
+    #[test]
+    fn changing_icon_finish_in_settings_rerenders_preview_and_writes_config() {
+        let (engine, _d) = testutil::engine(&[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+        view.update(cx, |v, cx| {
+            v.state.tab = Tab::Settings;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let before = view.read_with(cx, |v, _| preview_png(v).unwrap());
+
+        // Pick through the Settings combobox, which writes through config-set.
+        view.update(cx, |v, cx| {
+            combo::open(&mut v.state, "ui.icon.style", "auto");
+            combo::pick(&mut v.state, &v.engine, "glass");
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(engine.snapshot().config.ui.icon.style, "glass");
+        let after = view.read_with(cx, |v, _| preview_png(v).unwrap());
+        let before = image::load_from_memory(&before).unwrap().to_rgba8();
+        let after = image::load_from_memory(&after).unwrap().to_rgba8();
+        let changed = before
+            .pixels()
+            .zip(after.pixels())
+            .filter(|(before, after)| before != after)
+            .count();
+        assert!(
+            changed > 0,
+            "the rendered preview pixels change with finish"
+        );
+        assert_eq!(engine.snapshot().config.ui.icon.style, "glass");
     }
 
     /// dot-4uzgol.133: the About line sits at the foot of the Settings rows, under the last

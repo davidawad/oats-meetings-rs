@@ -36,6 +36,8 @@ pub(crate) const SYSTEM_DEVICE: &str = "audio.system.device";
 struct ThemeKey {
     theme: String,
     icon: String,
+    icon_shape: String,
+    icon_style: String,
     themes: BTreeMap<String, serde_json::Value>,
     style: oats_core::config::typed::UiStyle,
     omarchy: String,
@@ -1456,6 +1458,8 @@ impl MainWindow {
         let key = ThemeKey {
             theme: ui.theme.clone(),
             icon: ui.icon.source.clone(),
+            icon_shape: ui.icon.shape.clone(),
+            icon_style: ui.icon.style.clone(),
             themes: ui.themes.clone(),
             style: ui.style.clone(),
             omarchy: ui.omarchy_colors.clone(),
