@@ -197,8 +197,8 @@ pub fn is_ui_style_switch(path: &str) -> bool {
 }
 /// `ui.style.preset` and a theme's `[style] preset` (`crate::theme::preset_style`).
 pub const UI_STYLE_PRESET: &[&str] = &["none", "omarchy"];
-pub const UI_ICON_SHAPE: &[&str] = &["theme", "square", "rounded", "squircle"];
-pub const UI_ICON_STYLE: &[&str] = &["theme", "flat", "bigsur", "glass"];
+pub const UI_ICON_SHAPE: &[&str] = &["auto", "theme", "square", "rounded", "squircle"];
+pub const UI_ICON_STYLE: &[&str] = &["auto", "theme", "flat", "bigsur", "glass"];
 pub const UI_STYLE_DENSITY: &[&str] = &["theme", "compact", "regular", "comfortable"];
 pub const UI_MONITOR: &[&str] = &["window_visible", "always", "off"];
 pub const RECORD_AUTO_START_SOURCES: &[&str] = &["speaker", "mic", "either"];
@@ -648,16 +648,16 @@ pub const KEYS: &[Key] = &[
     Key {
         path: "ui.icon.shape",
         kind: Kind::Enum(UI_ICON_SHAPE),
-        default: Def::S("theme"),
-        doc: "Application icon silhouette: square, rounded or squircle; theme uses macOS squircle and other platforms square.",
+        default: Def::S("auto"),
+        doc: "Application icon silhouette: auto follows the running OS (macOS 11+ squircle, earlier macOS rounded, other platforms square); theme keeps the theme's choice; or choose square, rounded or squircle.",
         ui: true,
         reload: Reload::Live,
     },
     Key {
         path: "ui.icon.style",
         kind: Kind::Enum(UI_ICON_STYLE),
-        default: Def::S("theme"),
-        doc: "Application icon finish: flat, bigsur or glass; theme uses macOS Big Sur and other platforms flat.",
+        default: Def::S("auto"),
+        doc: "Application icon finish: auto follows the running OS (macOS 26+ glass, macOS 11-25 Big Sur, earlier macOS and other platforms flat); theme keeps the theme's choice; or choose flat, bigsur or glass.",
         ui: true,
         reload: Reload::Live,
     },

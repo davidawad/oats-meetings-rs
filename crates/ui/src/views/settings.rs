@@ -401,7 +401,7 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
                 .text_size(px(12.))
                 .text_color(rgb(t.dim))
                 .whitespace_normal()
-                .child(marked(row.doc, q)),
+                .child(marked(row.doc.clone(), q)),
         );
     let refused = w
         .keys

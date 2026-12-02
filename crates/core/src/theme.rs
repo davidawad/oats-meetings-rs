@@ -144,6 +144,36 @@ impl IconStyle {
     }
 }
 
+/// The automatic icon appearance for a macOS product version, or the non-macOS fallback when
+/// `version` is `None`. Kept pure so every OS boundary can be covered in tests.
+pub fn auto_icon_style_for_os(version: Option<(i32, i32, i32)>) -> (IconShape, IconStyle) {
+    match version {
+        Some((major, _, _)) if major >= 26 => (IconShape::Squircle, IconStyle::Glass),
+        Some((major, _, _)) if major >= 11 => (IconShape::Squircle, IconStyle::BigSur),
+        Some(_) => (IconShape::Rounded, IconStyle::Flat),
+        None => (IconShape::Square, IconStyle::Flat),
+    }
+}
+
+/// Reads the running macOS product version through NSProcessInfo. Other platforms use the
+/// square, flat fallback.
+pub fn auto_icon_style() -> (IconShape, IconStyle) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::NSProcessInfo;
+        let version = NSProcessInfo::processInfo().operatingSystemVersion();
+        auto_icon_style_for_os(Some((
+            version.majorVersion as i32,
+            version.minorVersion as i32,
+            version.patchVersion as i32,
+        )))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        auto_icon_style_for_os(None)
+    }
+}
+
 /// The style keys a preset sets. Keys set beside the preset win over it. `omarchy` leaves the
 /// grid alone: it is on in every built-in, and only an explicit `grid = false` turns it off
 /// (David, 2026-11-30).
@@ -317,12 +347,16 @@ impl Theme {
         if let Ok(r) = u32::try_from(s.radius) {
             st.radius = r;
         }
-        if ui.icon.shape != "theme" {
+        if ui.icon.shape == "auto" && s.preset != StylePreset::Omarchy {
+            st.icon_shape = auto_icon_style().0;
+        } else if ui.icon.shape != "theme" && ui.icon.shape != "auto" {
             if let Some(shape) = IconShape::named(&ui.icon.shape) {
                 st.icon_shape = shape;
             }
         }
-        if ui.icon.style != "theme" {
+        if ui.icon.style == "auto" && s.preset != StylePreset::Omarchy {
+            st.icon_style = auto_icon_style().1;
+        } else if ui.icon.style != "theme" && ui.icon.style != "auto" {
             if let Some(style) = IconStyle::named(&ui.icon.style) {
                 st.icon_style = style;
             }
@@ -635,16 +669,8 @@ fn builtin(name: &str) -> Theme {
             mono: false,
             density: Density::Regular,
             font_size: 14,
-            icon_shape: if cfg!(target_os = "macos") {
-                IconShape::Squircle
-            } else {
-                IconShape::Square
-            },
-            icon_style: if cfg!(target_os = "macos") {
-                IconStyle::BigSur
-            } else {
-                IconStyle::Flat
-            },
+            icon_shape: auto_icon_style().0,
+            icon_style: auto_icon_style().1,
         },
         font_sans: "",
         font_mono: "",
@@ -1072,6 +1098,20 @@ mod tests {
 
     fn no_env(_: &str) -> Option<String> {
         None
+    }
+
+    #[test]
+    fn automatic_icon_style_tracks_the_macos_product_version() {
+        for (version, expected) in [
+            (Some((10, 15, 7)), (IconShape::Rounded, IconStyle::Flat)),
+            (Some((11, 0, 0)), (IconShape::Squircle, IconStyle::BigSur)),
+            (Some((25, 4, 1)), (IconShape::Squircle, IconStyle::BigSur)),
+            (Some((26, 0, 0)), (IconShape::Squircle, IconStyle::Glass)),
+            (Some((27, 2, 1)), (IconShape::Squircle, IconStyle::Glass)),
+            (None, (IconShape::Square, IconStyle::Flat)),
+        ] {
+            assert_eq!(auto_icon_style_for_os(version), expected, "{version:?}");
+        }
     }
 
     #[test]

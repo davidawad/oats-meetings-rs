@@ -44,7 +44,7 @@ pub struct Row {
     pub path: &'static str,
     /// The row's name in sentence case ("Microphone", "Show elapsed").
     pub label: String,
-    pub doc: &'static str,
+    pub doc: String,
     pub reload: Reload,
     pub widget: Widget,
 }
@@ -108,6 +108,7 @@ pub const SECTIONS: &[(&str, &[&str])] = &[
         "Appearance",
         &[
             "ui.theme",
+            "ui.icon.",
             "ui.style.",
             "ui.omarchy_colors",
             "ui.cursor_blink",
@@ -176,6 +177,8 @@ const LABELS: &[(&str, &str)] = &[
     ("app.hook_cooldown", "Phrase hook cooldown"),
     ("app.hook_before_end", "Calendar ending lead"),
     ("ui.theme", "Theme"),
+    ("ui.icon.shape", "Icon shape"),
+    ("ui.icon.style", "Icon finish"),
     ("ui.style.radius", "Corner radius"),
     ("ui.style.borders", "Borders"),
     ("ui.style.bezels", "Bezels"),
@@ -251,10 +254,41 @@ pub fn build(flat: &Flat) -> Vec<Group> {
             .iter()
             .position(|(n, _)| *n == name)
             .unwrap_or(SECTIONS.len());
+        let doc = match k.path {
+            "ui.icon.shape" | "ui.icon.style"
+                if flat.get(k.path).and_then(Value::as_str) == Some("auto") =>
+            {
+                let (shape, style) = oats_core::theme::auto_icon_style();
+                let (shape, style) =
+                    if flat.get("ui.style.preset").and_then(Value::as_str) == Some("omarchy") {
+                        ("square", "flat")
+                    } else {
+                        (
+                            match shape {
+                                oats_core::theme::IconShape::Square => "square",
+                                oats_core::theme::IconShape::Rounded => "rounded",
+                                oats_core::theme::IconShape::Squircle => "squircle",
+                            },
+                            match style {
+                                oats_core::theme::IconStyle::Flat => "flat",
+                                oats_core::theme::IconStyle::BigSur => "bigsur",
+                                oats_core::theme::IconStyle::Glass => "glass",
+                            },
+                        )
+                    };
+                let resolved = if k.path == "ui.icon.shape" {
+                    shape
+                } else {
+                    style
+                };
+                format!("{} Currently resolves to {resolved}.", k.doc)
+            }
+            _ => k.doc.to_string(),
+        };
         groups.entry(at).or_default().push(Row {
             path: k.path,
             label: label_of(k.path),
-            doc: k.doc,
+            doc,
             reload: k.reload,
             widget: match k.path {
                 "ui.theme" => theme_picker(flat),
@@ -317,7 +351,7 @@ pub fn build(flat: &Flat) -> Vec<Group> {
             _ => "api.info.client_json",
         },
         label: label.into(),
-        doc: "Read-only connection information for API and MCP clients.",
+        doc: "Read-only connection information for API and MCP clients.".into(),
         reload: Reload::Live,
         widget: Widget::Info { value, copy },
     }));
@@ -456,6 +490,21 @@ mod tests {
         let all: BTreeSet<&str> = keys::KEYS.iter().map(|k| k.path).collect();
         assert!(shown.is_disjoint(&hidden));
         assert_eq!(shown.union(&hidden).copied().collect::<BTreeSet<_>>(), all);
+    }
+
+    #[test]
+    fn automatic_icon_rows_show_the_resolved_appearance() {
+        let flat = oats_core::config::resolve::defaults_flat();
+        let rows: Vec<Row> = build(&flat)
+            .into_iter()
+            .flat_map(|group| group.rows)
+            .filter(|row| row.path.starts_with("ui.icon."))
+            .collect();
+        assert_eq!(rows.len(), 3); // source plus the two automatic appearance choices
+        assert!(rows
+            .iter()
+            .filter(|row| row.path != "ui.icon.source")
+            .all(|row| row.doc.contains("Currently resolves to")));
     }
 
     #[test]

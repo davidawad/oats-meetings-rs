@@ -282,9 +282,9 @@
     "cursor_blink_rate": "530ms",
     "drive_wait": "10s",
     "icon": {
-      "shape": "theme",
+      "shape": "auto",
       "source": "theme",
-      "style": "theme"
+      "style": "auto"
     },
     "keys": {
       "back": "escape",

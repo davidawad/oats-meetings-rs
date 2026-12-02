@@ -532,12 +532,12 @@ tick = "100ms"
 tz = ""
 
 [ui.icon]
-# Application icon silhouette: square, rounded or squircle; theme uses macOS squircle and other platforms square.
-shape = "theme"
+# Application icon silhouette: auto follows the running OS (macOS 11+ squircle, earlier macOS rounded, other platforms square); theme keeps the theme's choice; or choose square, rounded or squircle.
+shape = "auto"
 # Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.
 source = "theme"
-# Application icon finish: flat, bigsur or glass; theme uses macOS Big Sur and other platforms flat.
-style = "theme"
+# Application icon finish: auto follows the running OS (macOS 26+ glass, macOS 11-25 Big Sur, earlier macOS and other platforms flat); theme keeps the theme's choice; or choose flat, bigsur or glass.
+style = "auto"
 
 [ui.keys]
 # Back out: close the shortcuts overlay or an open Settings dropdown, leave Recently deleted, clear the Sessions or Settings search, then the selection. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

@@ -286,9 +286,9 @@ pub struct Ui {
 pub struct UiIcon {
     /// `theme`, `default`, or a PNG file path.
     pub source: String,
-    /// `theme` uses the platform default, otherwise square, rounded or squircle.
+    /// `auto` follows the running OS, `theme` keeps the theme's choice, otherwise square, rounded or squircle.
     pub shape: String,
-    /// `theme` uses the platform default, otherwise flat, bigsur or glass.
+    /// `auto` follows the running OS, `theme` keeps the theme's choice, otherwise flat, bigsur or glass.
     pub style: String,
 }
 

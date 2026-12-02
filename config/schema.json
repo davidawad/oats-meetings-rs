@@ -2427,9 +2427,10 @@
           "additionalProperties": false,
           "properties": {
             "shape": {
-              "default": "theme",
-              "description": "Application icon silhouette: square, rounded or squircle; theme uses macOS squircle and other platforms square.",
+              "default": "auto",
+              "description": "Application icon silhouette: auto follows the running OS (macOS 11+ squircle, earlier macOS rounded, other platforms square); theme keeps the theme's choice; or choose square, rounded or squircle.",
               "enum": [
+                "auto",
                 "theme",
                 "square",
                 "rounded",
@@ -2447,9 +2448,10 @@
               "x-ui": true
             },
             "style": {
-              "default": "theme",
-              "description": "Application icon finish: flat, bigsur or glass; theme uses macOS Big Sur and other platforms flat.",
+              "default": "auto",
+              "description": "Application icon finish: auto follows the running OS (macOS 26+ glass, macOS 11-25 Big Sur, earlier macOS and other platforms flat); theme keeps the theme's choice; or choose flat, bigsur or glass.",
               "enum": [
+                "auto",
                 "theme",
                 "flat",
                 "bigsur",

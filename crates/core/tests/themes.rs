@@ -181,6 +181,8 @@ fn icon_shape_and_finish_resolve_from_theme_then_ui_overrides() {
         .unwrap();
     e.set("ui.themes.mine.style.icon_style", &json!("glass"), "test")
         .unwrap();
+    e.set("ui.icon.shape", &json!("theme"), "test").unwrap();
+    e.set("ui.icon.style", &json!("theme"), "test").unwrap();
     e.set("ui.theme", &json!("mine"), "test").unwrap();
     let mut resolved = theme::resolve(&e.snapshot().config.ui, false).theme;
     assert_eq!(resolved.style.icon_shape, theme::IconShape::Rounded);
@@ -193,8 +195,8 @@ fn icon_shape_and_finish_resolve_from_theme_then_ui_overrides() {
     assert_eq!(resolved.style.icon_style, theme::IconStyle::BigSur);
 
     e.set("ui.style.preset", &json!("omarchy"), "test").unwrap();
-    e.set("ui.icon.shape", &json!("theme"), "test").unwrap();
-    e.set("ui.icon.style", &json!("theme"), "test").unwrap();
+    e.set("ui.icon.shape", &json!("auto"), "test").unwrap();
+    e.set("ui.icon.style", &json!("auto"), "test").unwrap();
     resolved = theme::resolve(&e.snapshot().config.ui, false).theme;
     assert_eq!(resolved.style.icon_shape, theme::IconShape::Square);
     assert_eq!(resolved.style.icon_style, theme::IconStyle::Flat);
