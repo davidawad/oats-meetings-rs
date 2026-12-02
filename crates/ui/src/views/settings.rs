@@ -42,6 +42,8 @@ pub struct Ui {
     pub jump: bool,
     /// `focus_row` asked for the rows to scroll `target` to the top, once it is laid out.
     pub reveal: bool,
+    /// True when `target` was chosen by keyboard navigation and should show the accent focus ring.
+    pub keyboard_target: bool,
 }
 
 /// The search text in effect: the open search bar, else the applied query.
@@ -130,8 +132,88 @@ pub(crate) fn focus_row(w: &mut MainWindow, path: &'static str, cx: &mut Context
         _ => {}
     }
     w.state.settings_ui.target = Some(path);
+    w.state.settings_ui.keyboard_target = false;
     w.state.settings_ui.reveal = true;
     cx.notify();
+}
+
+/// Move the keyboard focus through the currently visible Settings rows.
+pub(crate) fn step_focus(st: &mut State, next: bool, page: bool) -> bool {
+    let rows: Vec<&'static str> = visible(st)
+        .into_iter()
+        .flat_map(|group| group.rows.into_iter().map(|row| row.path))
+        .collect();
+    if rows.is_empty() {
+        return false;
+    }
+    let at = st
+        .settings_ui
+        .target
+        .and_then(|path| rows.iter().position(|row| *row == path));
+    let movement = if page { 8 } else { 1 };
+    let index = match at {
+        None if next => 0,
+        None => rows.len() - 1,
+        Some(index) if next => index.saturating_add(movement).min(rows.len() - 1),
+        Some(index) => index.saturating_sub(movement),
+    };
+    st.settings_ui.target = Some(rows[index]);
+    st.settings_ui.keyboard_target = true;
+    st.settings_ui.reveal = true;
+    true
+}
+
+/// Move focus to the first or last row visible under the current Settings filter.
+pub(crate) fn edge_focus(st: &mut State, last: bool) -> bool {
+    let rows: Vec<&'static str> = visible(st)
+        .into_iter()
+        .flat_map(|group| group.rows.into_iter().map(|row| row.path))
+        .collect();
+    let Some(path) = (if last { rows.last() } else { rows.first() }) else {
+        return false;
+    };
+    st.settings_ui.target = Some(*path);
+    st.settings_ui.keyboard_target = true;
+    st.settings_ui.reveal = true;
+    true
+}
+
+/// Activate the currently focused Settings row, opening its editor or toggling its value.
+pub(crate) fn activate(w: &mut MainWindow, cx: &mut Context<MainWindow>) -> bool {
+    let Some(path) = w.state.settings_ui.target else {
+        return false;
+    };
+    let row = w
+        .state
+        .settings
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find(|row| row.path == path)
+        .cloned();
+    let Some(row) = row else { return false };
+    match row.widget {
+        Widget::Toggle(value) => set(w, path, json!(!value)),
+        Widget::Choice { current, .. } => {
+            combo::open(&mut w.state, path, &current);
+            w.reveal_combo();
+        }
+        Widget::Text(current) if combo::is_combo(&row) => {
+            combo::open(&mut w.state, path, &current);
+            w.reveal_combo();
+        }
+        Widget::Text(value) => w.state.begin_edit(path, &value),
+        Widget::Number { value, .. } => w.state.begin_edit(path, &value.to_string()),
+        Widget::Duration { text, .. } => w.state.begin_edit(path, &text),
+        Widget::Keys(_) => {
+            let Some(binding) = path.strip_prefix("ui.keys.").and_then(model::binding) else {
+                return false;
+            };
+            w.listen(binding.command, cx);
+        }
+        Widget::Info { .. } => return false,
+    }
+    cx.notify();
+    true
 }
 
 /// Scroll the rows so `row` (laid out at the current offset) is at the top, as far as they go.
@@ -435,6 +517,9 @@ fn setting_row(w: &MainWindow, row: &Row, last: bool, cx: &mut Context<MainWindo
         .py(px(8.))
         .when(!last, |d| d.outline_b(t.line))
         .when(target, |d| d.bg(rgb(t.accent_soft)))
+        .when(target && w.state.settings_ui.keyboard_target, |d| {
+            d.outline(t.accent)
+        })
         .debug_selector(move || format!("row-{path}"))
         .when(target && w.state.settings_ui.reveal, |d| {
             d.relative().child(reveal_probe(w, cx))

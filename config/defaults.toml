@@ -548,12 +548,20 @@ edit-cancel = "escape"
 edit-commit = "enter"
 # Move to the next field in a form. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 edit-next-field = "tab"
+# Move to the previous form field, or the previous Settings control when Settings has keyboard focus. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+edit-prev-field = "shift-tab"
+# Cycle keyboard focus between the sidebar, current content and footer. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+focus-next = "mod-0"
 # Show or hide the overlay listing every shortcut. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 help = "?"
 # Select the first item in the current navigable list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 list-first = "home"
 # Select the last item in the current navigable list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 list-last = "end"
+# Move down one page in the current list, including Notes sessions and Settings rows. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+list-page-next = "pagedown"
+# Move up one page in the current list, including Notes sessions and Settings rows. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+list-page-prev = "pageup"
 # Save Notes while editing. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 note-save = "mod-s"
 # Toggle hiding the window from screen capture. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

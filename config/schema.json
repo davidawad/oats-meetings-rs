@@ -2499,6 +2499,22 @@
               "x-reload": "live",
               "x-ui": true
             },
+            "edit-prev-field": {
+              "default": "shift-tab",
+              "description": "Move to the previous form field, or the previous Settings control when Settings has keyboard focus. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "focus-next": {
+              "default": "mod-0",
+              "description": "Cycle keyboard focus between the sidebar, current content and footer. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
             "help": {
               "default": "?",
               "description": "Show or hide the overlay listing every shortcut. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
@@ -2518,6 +2534,22 @@
             "list-last": {
               "default": "end",
               "description": "Select the last item in the current navigable list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "list-page-next": {
+              "default": "pagedown",
+              "description": "Move down one page in the current list, including Notes sessions and Settings rows. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "list-page-prev": {
+              "default": "pageup",
+              "description": "Move up one page in the current list, including Notes sessions and Settings rows. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",

@@ -110,6 +110,8 @@ pub struct MainWindow {
     pub(crate) view_history: Vec<Tab>,
     /// Tabs entered after navigating backward.
     pub(crate) forward_history: Vec<Tab>,
+    /// The keyboard-only focus ring region: sidebar, active content, then footer.
+    pub(crate) focus_region: Option<usize>,
     /// Puts the keyboard back on the window when a focused editor goes away, so bare keys work.
     focus_lost: Option<Subscription>,
     /// What the meters and the record clock show: a tick that moves only them notifies this,
@@ -240,6 +242,7 @@ impl MainWindow {
             keys: views::shortcuts::Keys::default(),
             view_history: Vec::new(),
             forward_history: Vec::new(),
+            focus_region: None,
             focus_lost: None,
             meters: None,
             body: None,
@@ -731,6 +734,7 @@ impl MainWindow {
             .py(px(14.))
             .bg(rgb(t.side))
             .outline_r(t.line)
+            .when(self.focus_region == Some(0), |d| d.outline(t.accent))
             .child(
                 div()
                     .flex()
@@ -1409,6 +1413,7 @@ impl MainWindow {
             .when(self.state.tab == Tab::Live, |d| {
                 d.child(self.live_chrome(cx))
             })
+            .when(self.focus_region == Some(1), |d| d.outline(t.accent))
             .child(tab);
         // Live shows the banner under its record strip; the other tabs above their content.
         let banner = (self.state.tab != Tab::Live)
@@ -1442,6 +1447,7 @@ impl MainWindow {
                     .flex_none()
                     .h(px(32.))
                     .bg(rgb(t.side))
+                    .when(self.focus_region == Some(2), |d| d.outline(t.accent))
                     .child(
                         div()
                             .w(px(176.))

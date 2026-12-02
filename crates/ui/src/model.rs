@@ -152,6 +152,26 @@ pub const BINDINGS: &[Binding] = &[
     ),
     window("sessions-next", "Next session", "Sessions"),
     window("sessions-prev", "Previous session", "Sessions"),
+    window(
+        "list-page-next",
+        "Next page in the current list",
+        "Navigation",
+    ),
+    window(
+        "list-page-prev",
+        "Previous page in the current list",
+        "Navigation",
+    ),
+    window(
+        "edit-prev-field",
+        "Move to the previous form field",
+        "Editing",
+    ),
+    window(
+        "focus-next",
+        "Cycle focus between sidebar, content and footer",
+        "Window",
+    ),
     window("list-first", "First item in the current list", "Navigation"),
     window("list-last", "Last item in the current list", "Navigation"),
     window("sessions-open", "Open the selected item", "Navigation"),
@@ -517,11 +537,7 @@ mod tests {
             .filter(|binding| {
                 !matches!(
                     binding.command,
-                    "edit-commit"
-                        | "edit-cancel"
-                        | "edit-next-field"
-                        | "note-save"
-                        | "template-editor-save"
+                    "edit-commit" | "edit-cancel" | "note-save" | "template-editor-save"
                 )
             })
             .filter_map(|binding| {
@@ -535,7 +551,7 @@ mod tests {
                 })
             })
             .collect();
-        assert_eq!(defaults.len(), BINDINGS.len() - 5);
+        assert_eq!(defaults.len(), BINDINGS.len() - 4);
         assert_eq!(shortcut::clash(defaults), None);
     }
 

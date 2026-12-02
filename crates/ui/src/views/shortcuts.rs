@@ -65,6 +65,12 @@ impl MainWindow {
         }
         if crate::combo::open_combo(&self.state).is_some() {
             let map = self.keymap();
+            if map.matches("edit-next-field", k) || map.matches("edit-prev-field", k) {
+                settings::step_focus(&mut self.state, map.matches("edit-next-field", k), false);
+                crate::combo::close(&mut self.state);
+                cx.notify();
+                return true;
+            }
             let bound = if map.matches("back", k) || map.matches("edit-cancel", k) {
                 Some("back")
             } else {
@@ -77,6 +83,24 @@ impl MainWindow {
         let command = k.modifiers.control || k.modifiers.alt || k.modifiers.platform;
         if self.state.edit.is_some() {
             let map = self.keymap();
+            if self.state.tab == Tab::Settings
+                && (map.matches("edit-next-field", k) || map.matches("edit-prev-field", k))
+            {
+                let next = map.matches("edit-next-field", k);
+                if self
+                    .state
+                    .edit
+                    .as_ref()
+                    .is_some_and(|edit| edit.path == settings::SEARCH)
+                {
+                    settings::commit(&mut self.state);
+                } else {
+                    self.state.commit_edit(&self.engine);
+                    settings::step_focus(&mut self.state, next, false);
+                }
+                cx.notify();
+                return true;
+            }
             let result = if map.matches("edit-commit", k) {
                 EditKey::Commit
             } else if map.matches("edit-cancel", k) {
@@ -147,6 +171,15 @@ impl MainWindow {
                 }
             }
             "help" => self.keys.help = !self.keys.help,
+            "focus-next" => {
+                self.focus_region = Some(self.focus_region.map_or(0, |region| (region + 1) % 3));
+            }
+            "edit-next-field" | "edit-prev-field" if self.state.tab == Tab::Settings => {
+                if !settings::step_focus(&mut self.state, id == "edit-next-field", false) {
+                    return false;
+                }
+            }
+            "edit-prev-field" => return false,
             "back" => return self.back(cx),
             "tabs-next" | "tabs-prev" => {
                 if !self.step_tab(id == "tabs-next", cx) {
@@ -179,12 +212,28 @@ impl MainWindow {
                 self.state.begin_edit(sessions::SEARCH, &q);
             }
             "sessions-next" | "sessions-prev" => {
-                if !self.step_list(id == "sessions-next", cx) {
+                if !self.step_list(id == "sessions-next", cx, 1) {
                     return false;
                 }
             }
+            "list-page-next" | "list-page-prev" => {
+                if self.state.tab == Tab::Settings {
+                    if !settings::step_focus(&mut self.state, id == "list-page-next", true) {
+                        return false;
+                    }
+                } else {
+                    if !self.step_list(id == "list-page-next", cx, 8) {
+                        return false;
+                    }
+                }
+            }
             "list-first" | "list-last" => {
-                if !self.edge_list(id == "list-last", cx) {
+                let moved = if self.state.tab == Tab::Settings {
+                    settings::edge_focus(&mut self.state, id == "list-last")
+                } else {
+                    self.edge_list(id == "list-last", cx)
+                };
+                if !moved {
                     return false;
                 }
             }
@@ -203,7 +252,41 @@ impl MainWindow {
                     }
                     templates.edit();
                 }
-                Tab::Models => {}
+                Tab::Notes => {
+                    let notes = cx.default_global::<Notes>();
+                    notes.picking = !notes.picking;
+                    if notes.picking {
+                        if let Some(id) = self.state.sessions.first().map(|row| row.id.clone()) {
+                            notes.open(&self.engine, &id);
+                            notes.picking = true;
+                        }
+                    }
+                }
+                Tab::Calendar => {
+                    if cx.default_global::<Cal>().selected.is_none() && !self.edge_list(false, cx) {
+                        return false;
+                    }
+                }
+                Tab::Models => {
+                    if let Some(row) = crate::views::models::load(&self.engine).selected() {
+                        crate::views::models::select(self, &row.id);
+                    } else {
+                        return false;
+                    }
+                }
+                Tab::Settings => {
+                    if crate::combo::open_combo(&self.state).is_some() {
+                        let enter = Keystroke::parse("enter").expect("enter is a valid keystroke");
+                        crate::combo::key(
+                            &mut self.state,
+                            &self.engine,
+                            &enter,
+                            Some("sessions-open"),
+                        );
+                    } else if !settings::activate(self, cx) {
+                        return false;
+                    }
+                }
                 _ => return false,
             },
             "settings-mic-device" => settings::focus_row(self, crate::view::MIC_DEVICE, cx),
@@ -246,9 +329,34 @@ impl MainWindow {
         true
     }
 
-    fn step_list(&mut self, next: bool, cx: &mut Context<Self>) -> bool {
+    fn step_list(&mut self, next: bool, cx: &mut Context<Self>, distance: usize) -> bool {
         match self.state.tab {
-            Tab::Sessions => self.step_session(next),
+            Tab::Sessions => self.step_session(next, distance),
+            Tab::Notes => {
+                let sessions: Vec<String> = self
+                    .state
+                    .sessions
+                    .iter()
+                    .map(|row| row.id.clone())
+                    .collect();
+                let Some(last) = sessions.len().checked_sub(1) else {
+                    return false;
+                };
+                let notes = cx.default_global::<Notes>();
+                let at = notes
+                    .session
+                    .as_ref()
+                    .and_then(|id| sessions.iter().position(|row| row == id));
+                let index = match at {
+                    None => 0,
+                    Some(index) if next => index.saturating_add(distance).min(last),
+                    Some(index) => index.saturating_sub(distance),
+                };
+                notes.open(&self.engine, &sessions[index]);
+                notes.picking = true;
+                true
+            }
+            Tab::Settings => settings::step_focus(&mut self.state, next, false),
             Tab::Templates => {
                 let templates = cx.default_global::<Templates>();
                 let Some(items) = templates.items.as_ref() else {
@@ -263,8 +371,8 @@ impl MainWindow {
                     .and_then(|selected| items.iter().position(|item| item.name == selected.name));
                 let index = match at {
                     None => 0,
-                    Some(index) if next => (index + 1).min(last),
-                    Some(index) => index.saturating_sub(1),
+                    Some(index) if next => index.saturating_add(distance).min(last),
+                    Some(index) => index.saturating_sub(distance),
                 };
                 let name = items[index].name.clone();
                 templates.select(self, &name);
@@ -277,9 +385,12 @@ impl MainWindow {
                 };
                 let index = match cal.selected {
                     None => 0,
-                    Some(index) if next => (index + 1).min(last),
-                    Some(index) => index.saturating_sub(1),
+                    Some(index) if next => index.saturating_add(distance).min(last),
+                    Some(index) => index.saturating_sub(distance),
                 };
+                if cal.selected == Some(index) {
+                    return false;
+                }
                 crate::views::calendar::select_index(self, index, cx);
                 true
             }
@@ -291,8 +402,8 @@ impl MainWindow {
                 let at = listing.rows.iter().position(|row| row.selected);
                 let index = match at {
                     None => 0,
-                    Some(index) if next => (index + 1).min(last),
-                    Some(index) => index.saturating_sub(1),
+                    Some(index) if next => index.saturating_add(distance).min(last),
+                    Some(index) => index.saturating_sub(distance),
                 };
                 crate::views::models::select(self, &listing.rows[index].id);
                 true
@@ -314,6 +425,25 @@ impl MainWindow {
                 };
                 self.state.sessions_ui.confirm = None;
                 self.state.select(&self.engine, id);
+                true
+            }
+            Tab::Notes => {
+                let sessions: Vec<String> = self
+                    .state
+                    .sessions
+                    .iter()
+                    .map(|row| row.id.clone())
+                    .collect();
+                let Some(id) = (if last {
+                    sessions.last()
+                } else {
+                    sessions.first()
+                }) else {
+                    return false;
+                };
+                let notes = cx.default_global::<Notes>();
+                notes.open(&self.engine, id);
+                notes.picking = true;
                 true
             }
             Tab::Templates => {
@@ -340,6 +470,9 @@ impl MainWindow {
                 let Some(index) = index else {
                     return false;
                 };
+                if cx.default_global::<Cal>().selected == Some(index) {
+                    return true;
+                }
                 crate::views::calendar::select_index(self, index, cx);
                 true
             }
@@ -383,6 +516,12 @@ impl MainWindow {
         let tab = self.state.tab;
         if self.keys.help {
             self.keys.help = false;
+        } else if tab == Tab::Notes && cx.default_global::<Notes>().picking {
+            cx.default_global::<Notes>().picking = false;
+        } else if tab == Tab::Calendar && cx.default_global::<Cal>().selected.is_some() {
+            let calendar = cx.default_global::<Cal>();
+            calendar.selected = None;
+            calendar.preview = None;
         } else if tab == Tab::Trash {
             self.switch_tab(Tab::Sessions, cx);
         } else if tab == Tab::Settings && !self.state.settings_ui.query.is_empty() {
@@ -401,7 +540,7 @@ impl MainWindow {
     }
 
     /// j / k: the next or previous session in the list as shown (the first when none is).
-    fn step_session(&mut self, next: bool) -> bool {
+    fn step_session(&mut self, next: bool, distance: usize) -> bool {
         if self.state.tab != Tab::Sessions {
             return false;
         }
@@ -420,8 +559,8 @@ impl MainWindow {
             .and_then(|s| ids.iter().position(|i| i == s));
         let i = match at {
             None => 0,
-            Some(i) if next => (i + 1).min(last),
-            Some(i) => i.saturating_sub(1),
+            Some(i) if next => i.saturating_add(distance).min(last),
+            Some(i) => i.saturating_sub(distance),
         };
         self.state.sessions_ui.confirm = None;
         self.state.select(&self.engine, &ids[i]);
@@ -931,6 +1070,10 @@ mod tests {
         assert_eq!(sel(&view, cx).as_ref(), Some(&order[2]));
         keys(cx, "home");
         assert_eq!(sel(&view, cx).as_ref(), Some(&order[0]));
+        keys(cx, "pagedown");
+        assert_eq!(sel(&view, cx).as_ref(), Some(&order[2]));
+        keys(cx, "pageup");
+        assert_eq!(sel(&view, cx).as_ref(), Some(&order[0]));
         view.read_with(cx, |v, _| assert_eq!(v.state.transcript.len(), 1));
         // / opens the search box; what follows is typed into it, Enter applies it.
         keys(cx, "/ T space b enter");
@@ -950,9 +1093,57 @@ mod tests {
             assert_eq!(v.state.tab, Tab::Notes);
             assert_eq!(cx.global::<Notes>().session.as_ref(), Some(&order[0]));
         });
-        // j off the Sessions tab does nothing.
+        keys(cx, "end");
+        view.update(cx, |_, cx| {
+            assert_eq!(cx.global::<Notes>().session.as_ref(), Some(&order[2]))
+        });
+        keys(cx, "home");
+        view.update(cx, |_, cx| {
+            assert_eq!(cx.global::<Notes>().session.as_ref(), Some(&order[0]))
+        });
+        // Notes exposes its session list through the picker, and Enter closes it.
         keys(cx, "j");
-        view.read_with(cx, |v, _| assert_eq!(v.state.tab, Tab::Notes));
+        view.update(cx, |_, cx| {
+            assert_eq!(cx.global::<Notes>().session.as_ref(), Some(&order[1]));
+            assert!(cx.global::<Notes>().picking);
+        });
+        keys(cx, "enter");
+        view.read_with(cx, |_, cx| assert!(!cx.global::<Notes>().picking));
+    }
+
+    #[test]
+    fn settings_rows_and_keyboard_focus_regions_are_reachable() {
+        let (engine, _dir) = testutil::engine(&[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+        keys(cx, "7 down");
+        let first = view.read_with(cx, |v, _| {
+            assert!(v.state.settings_ui.keyboard_target);
+            v.state.settings_ui.target
+        });
+        keys(cx, "tab");
+        let second = view.read_with(cx, |v, _| v.state.settings_ui.target);
+        assert_ne!(first, second, "Tab advances through Settings controls");
+        keys(cx, "shift-tab");
+        view.read_with(cx, |v, _| assert_eq!(v.state.settings_ui.target, first));
+
+        let cycle = own("0");
+        keys(cx, &format!("{cycle} {cycle} {cycle}"));
+        view.read_with(cx, |v, _| assert_eq!(v.focus_region, Some(2)));
+        view.update(cx, |v, cx| {
+            v.state.settings_ui.target = Some("ui.theme");
+            assert!(v.command("sessions-open", cx));
+            assert!(crate::combo::open_combo(&v.state).is_some());
+        });
+        keys(cx, "tab");
+        view.read_with(cx, |v, _| {
+            assert!(crate::combo::open_combo(&v.state).is_none())
+        });
+        view.update(cx, |v, cx| {
+            v.state.settings_ui.target = Some("ui.keys.tab-live");
+            assert!(v.command("sessions-open", cx));
+            assert_eq!(v.keys.listening, Some("tab-live"));
+        });
     }
 
     #[test]
