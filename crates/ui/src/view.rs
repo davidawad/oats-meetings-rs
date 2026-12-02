@@ -1231,7 +1231,8 @@ impl MainWindow {
         let mut bar = div()
             .id("status")
             .h(px(32.))
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(18.))
@@ -2146,6 +2147,7 @@ mod tests {
             cx.run_until_parked();
             // Inside the bar's 28px right padding, as the left edge is.
             let bar = cx.debug_bounds("status-bar").expect("bar");
+            assert_eq!(bar.right(), px(width), "{width}: {bar:?}");
             for seg in ["status-left", "status-model", "status-devices"] {
                 if let Some(b) = cx.debug_bounds(seg) {
                     assert!(
