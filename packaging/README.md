@@ -20,7 +20,7 @@ glibc 2.39 at most (the script fails if it needs newer). It writes
 `dist/oats-meetings-rs-<ver>-linux-aarch64.tar.gz` (+ `.sha256`) holding `bin/oats-meetings-rs`,
 `share/applications`, `share/icons/hicolor` and `install.sh`, and prints its proof: `file` (ARM aarch64
 ELF on `/lib/ld-linux-aarch64.so.1`), the NEEDED libs (libxcb, libxkbcommon(-x11), libfreetype,
-libstdc++; wayland and fontconfig are dlopened), the newest GLIBC symbol and `--version` under
+libasound from alsa-lib for session playback, libstdc++; wayland and fontconfig are dlopened), the newest GLIBC symbol and `--version` under
 qemu-aarch64. sherpa-onnx links its static aarch64 prebuilt, so parakeet and whisper both ship.
 
     bin/pod-run git@gitlab.com:davidawad/oats-meetings-rs.git <ref> bash ci/package-linux-aarch64.sh

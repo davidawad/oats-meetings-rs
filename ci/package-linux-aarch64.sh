@@ -3,7 +3,8 @@
 # bin/pod-run <repo> <ref> bash ci/package-linux-aarch64.sh   -> dist/oats-meetings-rs-<ver>-linux-aarch64.tar.gz
 # Toolchain: nixpkgs' aarch64 cross gcc (pkgsCross.aarch64-multiplatform) as linker and C/C++ compiler;
 # the GUI's system libs (wayland, xkbcommon, x11/xcb, fontconfig, freetype) are nixpkgs' aarch64-linux
-# builds, substituted from the binary cache (nothing is built natively as aarch64). Both come from
+# builds, substituted from the binary cache (nothing is built natively as aarch64), and so is alsa-lib:
+# rodio's session playback (dot-4uzgol.149) links libasound through alsa-sys (dot-4uzgol.158). Both come from
 # nixos-24.05 (glibc 2.39), not the repo's unstable pin: unstable's glibc 2.44 re-versions libm symbols
 # (sinh@GLIBC_2.44), which a distro one glibc behind (Arch Linux ARM, Asahi) cannot load.
 # sherpa-onnx's build.rs fetches its own linux-aarch64 static prebuilt, as on x86_64. The binary is
@@ -31,7 +32,7 @@ cc=$target-gcc
 command -v "$cc" > /dev/null || { echo "package-linux-aarch64: $cc not in $cross/bin" >&2; exit 1; }
 
 # Target libraries: aarch64-linux outputs plus their closure (pkg-config walks Requires: into -dev outputs).
-pkgs=(libxkbcommon wayland xorg.libxcb xorg.libX11 xorg.libXau xorg.libXdmcp xorg.xorgproto fontconfig freetype zlib bzip2 libpng brotli expat)
+pkgs=(alsa-lib libxkbcommon wayland xorg.libxcb xorg.libX11 xorg.libXau xorg.libXdmcp xorg.xorgproto fontconfig freetype zlib bzip2 libpng brotli expat)
 roots=""
 for p in "${pkgs[@]}"; do
   roots="$roots $(nixt "legacyPackages.aarch64-linux.$p" | tr '\n' ' ')"
@@ -95,7 +96,7 @@ echo "newest GLIBC symbol: $newest (floor GLIBC_$GLIBC_FLOOR)"
 # Run it: qemu-user through the target pin's loader and libs (the pod has no /lib/ld-linux-aarch64.so.1).
 qemu=$(nixp "qemu-user^out")
 libs=$(nixt "legacyPackages.aarch64-linux.stdenv.cc.cc.lib")/lib
-for p in glibc libxkbcommon xorg.libxcb xorg.libXau xorg.libXdmcp freetype zlib bzip2 libpng brotli; do
+for p in glibc alsa-lib libxkbcommon xorg.libxcb xorg.libXau xorg.libXdmcp freetype zlib bzip2 libpng brotli; do
   libs="$libs:$(nixt "legacyPackages.aarch64-linux.$p^out")/lib"
 done
 run=$("$qemu/bin/qemu-aarch64" "$(nixt "legacyPackages.aarch64-linux.glibc^out")/lib/ld-linux-aarch64.so.1" \
