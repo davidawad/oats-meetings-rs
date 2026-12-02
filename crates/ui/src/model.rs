@@ -153,6 +153,11 @@ pub const BINDINGS: &[Binding] = &[
     window("sessions-next", "Next session", "Sessions"),
     window("sessions-prev", "Previous session", "Sessions"),
     window(
+        "session-playback-toggle",
+        "Play or pause session audio",
+        "Sessions",
+    ),
+    window(
         "list-page-next",
         "Next page in the current list",
         "Navigation",

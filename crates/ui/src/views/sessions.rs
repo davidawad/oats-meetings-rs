@@ -4,7 +4,9 @@
 //! the trash view (`views::trash`). Text inputs reuse the window's single `Edit` under the
 //! `session:*` paths; `commit` is where Enter / save lands for them.
 
+use std::io::BufReader;
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::{DateTime, Datelike, Duration as Days, Utc};
 use chrono_tz::Tz;
@@ -14,6 +16,7 @@ use gpui::{
 };
 use oats_core::config::typed::DeleteMode;
 use oats_core::control::engine::Engine;
+use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink, Source};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,6 +63,114 @@ impl gpui::Render for TitleTooltip {
             .p(px(8.))
             .bg(rgb(theme::current().raised))
             .child(self.0.clone())
+    }
+}
+
+/// A session WAV playing through the system's default output device.
+pub(crate) struct Playback {
+    _stream: OutputStream,
+    sink: Sink,
+    session: String,
+}
+
+impl Playback {
+    fn open(engine: &Engine, session: &str, position: Duration) -> Result<Self, String> {
+        let info = model::dispatch(engine, "session-get", json!({"session": session}))
+            .map_err(|e| e.to_string())?;
+        let path = info["audio_path"]
+            .as_str()
+            .ok_or_else(|| "This session has no audio recording.".to_string())?;
+        let file =
+            std::fs::File::open(path).map_err(|e| format!("Could not open session audio: {e}"))?;
+        let stream = OutputStreamBuilder::open_default_stream()
+            .map_err(|e| format!("Could not open audio output: {e}"))?;
+        let sink = Sink::connect_new(stream.mixer());
+        let decoder = Decoder::new(BufReader::new(file))
+            .map_err(|e| format!("Could not decode session audio: {e}"))?;
+        sink.append(decoder.skip_duration(position));
+        Ok(Self {
+            _stream: stream,
+            sink,
+            session: session.to_string(),
+        })
+    }
+}
+
+fn line_at(lines: &[crate::state::Line], position: f64) -> Option<usize> {
+    lines.iter().enumerate().find_map(|(i, line)| {
+        let start = line.start?;
+        let end = lines.iter().skip(i + 1).find_map(|next| next.start);
+        (position >= start && end.is_none_or(|end| position < end)).then_some(i)
+    })
+}
+
+impl MainWindow {
+    fn toggle_session_playback(&mut self, session: &str, cx: &mut Context<Self>) {
+        if let Some(player) = &self.session_player {
+            if player.session == session {
+                if player.sink.is_paused() {
+                    player.sink.play();
+                } else {
+                    player.sink.pause();
+                }
+                cx.notify();
+                return;
+            }
+        }
+        self.session_player = None;
+        match Playback::open(&self.engine, session, Duration::ZERO) {
+            Ok(player) => {
+                self.session_player = Some(player);
+                self.animate_playback(session, cx);
+            }
+            Err(message) => self.state.status = message,
+        }
+        cx.notify();
+    }
+
+    fn seek_session_playback(&mut self, session: &str, position: Duration, cx: &mut Context<Self>) {
+        let needs_new = self
+            .session_player
+            .as_ref()
+            .is_none_or(|p| p.session != session);
+        if needs_new {
+            self.session_player = None;
+            match Playback::open(&self.engine, session, position) {
+                Ok(player) => {
+                    self.session_player = Some(player);
+                    self.animate_playback(session, cx);
+                }
+                Err(message) => self.state.status = message,
+            }
+        } else if let Some(player) = &self.session_player {
+            if let Err(error) = player.sink.try_seek(position) {
+                self.state.status = format!("Could not seek session audio: {error}");
+            }
+        }
+        cx.notify();
+    }
+
+    fn animate_playback(&self, session: &str, cx: &mut Context<Self>) {
+        let session = session.to_string();
+        let interval = self.engine.snapshot().config.ui.tick.as_duration();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor().timer(interval).await;
+            let active = this
+                .update(cx, |window, cx| {
+                    let active = window.session_player.as_ref().is_some_and(|player| {
+                        player.session == session
+                            && !player.sink.empty()
+                            && !player.sink.is_paused()
+                    });
+                    cx.notify();
+                    active
+                })
+                .unwrap_or(false);
+            if !active {
+                break;
+            }
+        })
+        .detach();
     }
 }
 
@@ -932,12 +1043,55 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
     let mut detail = div().flex().flex_col().gap(px(12.)).flex_1().min_w_0();
     if let Some(s) = &selected {
         detail = detail.child(manage(w, s, cx));
+        let player = w.session_player.as_ref().filter(|p| p.session == s.id);
+        let playing = player.is_some_and(|p| !p.sink.is_paused() && !p.sink.empty());
+        let position = player.map_or(Duration::ZERO, |p| p.sink.get_pos());
+        let session_id = s.id.clone();
+        detail = detail.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(
+                    kit::button(
+                        "session-playback-toggle",
+                        if playing { "Pause" } else { "Play" },
+                        Kind::Secondary,
+                        Size::Md,
+                        true,
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_session_playback(&session_id, cx);
+                    })),
+                )
+                .child(kit::mono(crate::state::fmt_elapsed(
+                    position.as_millis() as u64
+                )))
+                .child(
+                    div()
+                        .text_color(rgb(theme::current().dim))
+                        .child("Click a transcript line to seek"),
+                ),
+        );
     }
     let transcript = div()
         .id("transcript")
+        .focusable()
+        .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+            if this
+                .keymap()
+                .matches("session-playback-toggle", &event.keystroke)
+            {
+                if let Some(session) = this.state.selected.clone() {
+                    this.toggle_session_playback(&session, cx);
+                    cx.stop_propagation();
+                }
+            }
+        }))
         .flex_1()
         .min_h_0()
         .overflow_y_scroll()
+        .track_scroll(&w.transcript_scroll)
         .py(px(8.));
     let transcript = if w.state.selected.is_none() {
         transcript.child(kit::empty(
@@ -945,12 +1099,87 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
             "Pick one on the left to read its transcript.",
         ))
     } else {
-        transcript.child(MainWindow::lines(
-            &w.state.transcript,
-            &w.transcript_labels(),
-            "Empty transcript.",
-            w.speaker_width(),
-        ))
+        let labels = w.transcript_labels();
+        let current = w
+            .session_player
+            .as_ref()
+            .filter(|p| {
+                w.state.selected.as_deref() == Some(p.session.as_str()) && !p.sink.is_paused()
+            })
+            .map(|p| p.sink.get_pos().as_secs_f64());
+        if let Some(now) = current {
+            if let Some(index) = line_at(&w.state.transcript, now) {
+                w.transcript_scroll.scroll_to_item(index);
+            }
+        }
+        let mut lines = div().flex().flex_col().gap(px(2.)).w_full().max_w(px(860.));
+        if w.state.transcript.is_empty() {
+            lines = lines.child(
+                div()
+                    .text_color(rgb(theme::current().dim))
+                    .child("Empty transcript."),
+            );
+        } else {
+            for (i, line) in w.state.transcript.iter().enumerate() {
+                let at = line.start;
+                let active =
+                    current.is_some_and(|now| line_at(&w.state.transcript, now) == Some(i));
+                let seek_id = w.state.selected.clone().unwrap_or_default();
+                let timestamp = at.unwrap_or(0.0).max(0.0);
+                let t = theme::current();
+                lines = lines.child(
+                    div()
+                        .id(SharedString::from(format!("transcript-line-{i}")))
+                        .flex()
+                        .items_start()
+                        .gap(px(10.))
+                        .w_full()
+                        .px(px(12.))
+                        .py(px(7.))
+                        .rounded(px(6.))
+                        .when(active, |d| d.bg(rgb(t.accent_soft)))
+                        .child(
+                            kit::mono(
+                                at.map(|s| crate::state::fmt_elapsed((s.max(0.) * 1000.) as u64))
+                                    .unwrap_or_default(),
+                            )
+                            .w(px(48.))
+                            .flex_none()
+                            .pt(px(5.))
+                            .text_size(px(11.))
+                            .text_color(rgb(t.faint)),
+                        )
+                        .child(
+                            div()
+                                .w(px(w.speaker_width()))
+                                .flex_none()
+                                .text_color(rgb(t.speaker(&line.speaker)))
+                                .font_family(theme::mono())
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(
+                                    labels
+                                        .get(&line.speaker)
+                                        .cloned()
+                                        .unwrap_or_else(|| line.speaker.clone()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_color(rgb(t.text))
+                                .child(line.text.clone()),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.seek_session_playback(
+                                &seek_id,
+                                Duration::from_secs_f64(timestamp),
+                                cx,
+                            );
+                        })),
+                );
+            }
+        }
+        transcript.child(lines)
     };
     detail = detail.child(kit::panel().flex_1().min_h_0().child(transcript));
     let split = div()
@@ -1010,6 +1239,37 @@ mod tests {
     use crate::state::Tab;
     use crate::testutil;
     use gpui::TestAppContext;
+
+    #[test]
+    fn playback_position_maps_to_timestamped_transcript_lines() {
+        let lines = [
+            crate::state::Line {
+                speaker: "you".into(),
+                text: "first".into(),
+                start: Some(0.0),
+            },
+            crate::state::Line {
+                speaker: "them".into(),
+                text: "second".into(),
+                start: Some(4.0),
+            },
+            crate::state::Line {
+                speaker: "you".into(),
+                text: "untimed".into(),
+                start: None,
+            },
+            crate::state::Line {
+                speaker: "them".into(),
+                text: "third".into(),
+                start: Some(9.0),
+            },
+        ];
+        assert_eq!(line_at(&lines, 0.0), Some(0));
+        assert_eq!(line_at(&lines, 3.99), Some(0));
+        assert_eq!(line_at(&lines, 4.0), Some(1));
+        assert_eq!(line_at(&lines, 8.99), Some(1));
+        assert_eq!(line_at(&lines, 9.0), Some(3));
+    }
 
     fn seed(dir: &std::path::Path, id: &str, title: &str, tags: &[&str]) {
         let d = dir.join("sessions").join(id);

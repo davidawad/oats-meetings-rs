@@ -109,7 +109,11 @@ impl Keymap {
 pub fn contextual(command: &str) -> bool {
     matches!(
         command,
-        "edit-commit" | "edit-cancel" | "note-save" | "template-editor-save"
+        "edit-commit"
+            | "edit-cancel"
+            | "note-save"
+            | "template-editor-save"
+            | "session-playback-toggle"
     )
 }
 

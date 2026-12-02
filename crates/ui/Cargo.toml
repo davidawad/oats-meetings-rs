@@ -15,6 +15,7 @@ chrono.workspace = true
 chrono-tz.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+rodio = "0.21"
 tiny-skia = "0.11"
 
 [target.'cfg(target_os = "linux")'.dependencies]

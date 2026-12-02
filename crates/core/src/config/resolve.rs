@@ -314,6 +314,7 @@ impl Resolved {
                             | "edit-next-field"
                             | "note-save"
                             | "template-editor-save"
+                            | "session-playback-toggle"
                     )
                 })
                 .map(|(c, v)| (c.as_str(), v.as_str())),
@@ -419,6 +420,10 @@ mod tests {
         let error = with_user("[ui.keys]\nrecord-start = \"mod-x\"\nrecord-stop = \"mod-x\"\n")
             .unwrap_err();
         assert_eq!(error.code, "invalid_combination");
+        assert!(with_user(
+            "[ui.keys]\nrecord-toggle = \"space\"\nsession-playback-toggle = \"space\"\n"
+        )
+        .is_ok());
     }
 
     #[test]

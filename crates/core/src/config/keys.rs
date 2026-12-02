@@ -966,6 +966,14 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.keys.session-playback-toggle",
+        kind: Kind::Keys,
+        default: Def::S("space"),
+        doc: "Play or pause the selected session while the transcript detail has focus. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.keys.list-page-next",
         kind: Kind::Keys,
         default: Def::S("pagedown"),

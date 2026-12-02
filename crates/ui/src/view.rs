@@ -67,6 +67,7 @@ pub(crate) fn meter_fill(rms: f32) -> f32 {
 }
 
 pub struct MainWindow {
+    pub(crate) session_player: Option<crate::views::sessions::Playback>,
     pub(crate) engine: Arc<Engine>,
     pub state: State,
     /// Trash tab listing (`views::trash`), reloaded with the session list.
@@ -78,6 +79,8 @@ pub struct MainWindow {
     pub(crate) settings_scroll: ScrollHandle,
     /// The Sessions list: its top group names the pinned day heading.
     pub(crate) sessions_scroll: ScrollHandle,
+    /// The transcript follows the utterance currently playing.
+    pub(crate) transcript_scroll: ScrollHandle,
     /// Where the view state goes when the window closes, for the next window to resume.
     keep: Option<Rc<RefCell<Option<State>>>>,
     /// The `(mic, system)` RMS levels for the meters, read each tick: the recording's, else the
@@ -222,6 +225,7 @@ impl MainWindow {
         let mut trash = views::trash::Trash::default();
         trash.load(&engine);
         Self {
+            session_player: None,
             engine,
             state,
             trash,
@@ -229,6 +233,7 @@ impl MainWindow {
             live_scroll: ScrollHandle::new(),
             settings_scroll: ScrollHandle::new(),
             sessions_scroll: ScrollHandle::new(),
+            transcript_scroll: ScrollHandle::new(),
             keep: None,
             levels: (0., 0.),
             meter_source: "none",

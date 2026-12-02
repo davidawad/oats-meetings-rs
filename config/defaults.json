@@ -308,6 +308,7 @@
       "search": "/",
       "session-list": "mod-r",
       "session-new": "mod-shift-n, n",
+      "session-playback-toggle": "space",
       "sessions-next": "j, down",
       "sessions-open": "enter",
       "sessions-prev": "k, up",

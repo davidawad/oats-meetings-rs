@@ -187,14 +187,18 @@ pub(crate) fn seed_fixtures(dir: &Path, now: DateTime<Utc>) {
                     .speakers
                     .get(i % f.speakers.len().max(1))
                     .unwrap_or(&"you");
-                format!("{}\n", json!({"speaker": speaker, "text": text}))
+                format!(
+                    "{}\n",
+                    json!({"speaker": speaker, "text": text, "start": i as f64 * 8.0})
+                )
             })
             .collect();
         // Every listed speaker speaks once more, so the list shows them all.
         let rest: String = f
             .speakers
             .iter()
-            .map(|s| format!("{}\n", json!({"speaker": s, "text": "Mm-hm."})))
+            .enumerate()
+            .map(|(i, s)| format!("{}\n", json!({"speaker": s, "text": "Mm-hm.", "start": (f.lines.len() + i) as f64 * 8.0})))
             .collect();
         if !f.lines.is_empty() {
             std::fs::write(d.join("transcript.final.jsonl"), transcript + &rest)
