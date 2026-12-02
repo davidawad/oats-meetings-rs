@@ -273,6 +273,121 @@ fn utterance_text(u: &Value) -> String {
         .to_string()
 }
 
+fn export_text(
+    format: &str,
+    meta: &Map<String, Value>,
+    id: &str,
+    records: &[Value],
+    tz: chrono_tz::Tz,
+    speakers: &crate::config::typed::Speakers,
+) -> Result<String> {
+    if records.is_empty() {
+        return Err(ConfigError::new(
+            "empty_transcript",
+            format!("session '{id}' has no transcript to export"),
+        ));
+    }
+    let started = meta
+        .get("startedAt")
+        .and_then(Value::as_str)
+        .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+        .map(|v| v.with_timezone(&chrono::Utc));
+    let started_text = started
+        .map(|v| {
+            v.with_timezone(&tz)
+                .format("%Y-%m-%d %H:%M:%S %Z")
+                .to_string()
+        })
+        .unwrap_or_else(|| "Unknown date".to_string());
+    let title = meta
+        .get("title")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Meeting");
+    let labels = crate::speakers::Labels::new(
+        speakers,
+        meta.get("speakerNames").and_then(Value::as_object),
+        crate::speakers::ids(records),
+    );
+    let lines: Vec<(String, String, f64)> = records
+        .iter()
+        .filter_map(|u| {
+            let text = utterance_text(u);
+            let speaker = u.get("speaker").and_then(Value::as_str)?;
+            if text.trim().is_empty() {
+                return None;
+            }
+            let offset = utterance_offset(u, meta.get("startedAt").and_then(Value::as_str))
+                .as_f64()
+                .or_else(|| {
+                    u.get("timestamp")
+                        .and_then(Value::as_str)
+                        .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+                        .zip(started)
+                        .map(|(at, start)| {
+                            (at.with_timezone(&chrono::Utc) - start).num_milliseconds() as f64
+                                / 1000.0
+                        })
+                })
+                .unwrap_or(0.0)
+                .max(0.0);
+            Some((labels.export(speaker), text, offset))
+        })
+        .collect();
+    if lines.is_empty() {
+        return Err(ConfigError::new(
+            "empty_transcript",
+            format!("session '{id}' has no readable transcript lines"),
+        ));
+    }
+    match format {
+        "txt" => {
+            let mut out = format!("{title}\n{started_text}\n\n");
+            for (speaker, text, _) in lines {
+                out.push_str(&format!("{speaker}: {text}\n"));
+            }
+            Ok(out)
+        }
+        "srt" => {
+            let mut out = String::new();
+            for (index, (speaker, text, start)) in lines.iter().enumerate() {
+                let end = lines
+                    .get(index + 1)
+                    .map(|line| {
+                        if line.2 > *start {
+                            line.2
+                        } else {
+                            *start + 2.0
+                        }
+                    })
+                    .unwrap_or(*start + 2.0);
+                out.push_str(&format!(
+                    "{}\n{} --> {}\n{}: {}\n\n",
+                    index + 1,
+                    srt_time(*start),
+                    srt_time(end),
+                    speaker,
+                    text
+                ));
+            }
+            Ok(out)
+        }
+        _ => Err(ConfigError::new(
+            "invalid_argument",
+            "unsupported export format",
+        )),
+    }
+}
+
+fn srt_time(seconds: f64) -> String {
+    let total_ms = (seconds.max(0.0) * 1000.0).round() as u64;
+    let hours = total_ms / 3_600_000;
+    let minutes = (total_ms / 60_000) % 60;
+    let secs = (total_ms / 1_000) % 60;
+    let millis = total_ms % 1_000;
+    format!("{hours:02}:{minutes:02}:{secs:02},{millis:03}")
+}
+
 /// Seconds into the recording: `x_oats.startSeconds` (older builds: top-level `startSeconds`, or
 /// the live `start`), else the utterance timestamp less the session start; null when neither is known.
 fn utterance_offset(u: &Value, started: Option<&str>) -> Value {
@@ -989,6 +1104,75 @@ impl Store {
         Ok(json!({"session": sid, "path": path, "source": source, "utterances": utterances.len()}))
     }
 
+    /// Export one session, or every saved session, as markdown, SRT or plain text.
+    pub fn export_files(
+        &self,
+        session: Option<&str>,
+        format: &str,
+        dir: &Path,
+        recorder: &str,
+        tz: chrono_tz::Tz,
+        speakers: &crate::config::typed::Speakers,
+    ) -> Result<Value> {
+        if !matches!(format, "markdown" | "srt" | "txt") {
+            return Err(ConfigError::new(
+                "invalid_argument",
+                format!("unknown session export format {format:?}; use markdown, srt or txt"),
+            ));
+        }
+        let sessions = match session {
+            Some(id) => vec![self.find(id)?],
+            None => self.discover(),
+        };
+        std::fs::create_dir_all(dir).map_err(|e| io(dir, e))?;
+        let mut files = Vec::with_capacity(sessions.len());
+        for loaded in sessions {
+            let sid = id_of(&loaded);
+            let (source, records) = transcript(&loaded.dir);
+            let path = if format == "markdown" {
+                let notes = std::fs::read_to_string(loaded.dir.join("notes.md")).ok();
+                openoats::Export {
+                    meta: &loaded.meta,
+                    id: &sid,
+                    records: &records,
+                    notes: notes.as_deref(),
+                    recorder,
+                    tz,
+                    speakers,
+                }
+                .write(dir)?
+            } else {
+                let text = export_text(format, &loaded.meta, &sid, &records, tz, speakers)?;
+                let title = loaded
+                    .meta
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or("meeting");
+                let started = loaded
+                    .meta
+                    .get("startedAt")
+                    .and_then(Value::as_str)
+                    .unwrap_or("undated");
+                let stamp = started
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .take(15)
+                    .collect::<String>();
+                let path = dir.join(format!(
+                    "{}-{}-{}.{}",
+                    stamp,
+                    openoats::kebab(title),
+                    sid,
+                    format
+                ));
+                std::fs::write(&path, text).map_err(|e| io(&path, e))?;
+                path
+            };
+            files.push(json!({"session": sid, "path": path, "source": source, "utterances": records.len()}));
+        }
+        Ok(json!({"count": files.len(), "files": files}))
+    }
+
     /// Copy session `id` into the OpenOats sessions folder `root`, made to decode there: dates
     /// rewritten as OpenOats writes them, its required keys filled in, utterances it could not
     /// read dropped, and a `notes.meta.json` beside any `notes.md`. A session already there with
@@ -1291,6 +1475,52 @@ mod tests {
         let r = s.import(&fixture_dir(), false).unwrap();
         assert_eq!(r["imported"], json!(fixture_ids()));
         assert_eq!(ids(&s.list(None, None).unwrap()), fixture_ids());
+    }
+
+    #[test]
+    fn exports_one_or_all_sessions_as_markdown_srt_and_text() {
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::new(d.path().join("store"));
+        store.import(&fixture_dir(), false).unwrap();
+        let flat = crate::config::resolve::defaults_flat();
+        let config: crate::config::typed::Config =
+            serde_json::from_value(crate::config::resolve::nest(&flat)).unwrap();
+        let output = d.path().join("exports");
+
+        let srt = store
+            .export_files(
+                Some("session_2026-10-20_09-00-00"),
+                "srt",
+                &output,
+                "",
+                chrono_tz::UTC,
+                &config.speakers,
+            )
+            .unwrap();
+        assert_eq!(srt["count"], 1);
+        let srt_text = std::fs::read_to_string(srt["files"][0]["path"].as_str().unwrap()).unwrap();
+        assert!(
+            srt_text.contains("00:01:00,000 --> 00:02:00,000"),
+            "{srt_text}"
+        );
+        assert!(srt_text.contains("Dana:"), "{srt_text}");
+
+        for format in ["markdown", "txt"] {
+            let result = store
+                .export_files(None, format, &output, "", chrono_tz::UTC, &config.speakers)
+                .unwrap();
+            assert_eq!(result["count"], 2, "format {format}");
+            let path = result["files"][0]["path"].as_str().unwrap();
+            let text = std::fs::read_to_string(path).unwrap();
+            if format == "markdown" {
+                assert!(text.contains("# Acme sync"), "{text}");
+            } else {
+                assert!(
+                    text.contains("2026-10-20") && text.contains("Dana:"),
+                    "{text}"
+                );
+            }
+        }
     }
 
     #[test]

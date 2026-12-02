@@ -2142,6 +2142,25 @@ impl Engine {
                     &cfg.speakers,
                 )
             }
+            Action::SessionExportFiles {
+                session,
+                format,
+                dir,
+            } => {
+                let cfg = &self.snapshot().config;
+                let dir = dir
+                    .as_deref()
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| self.export_dir(cfg));
+                self.store().export_files(
+                    session.as_deref(),
+                    &format,
+                    &dir,
+                    &cfg.sessions.export_recorder,
+                    crate::openoats::zone_named(&cfg.ui.tz),
+                    &cfg.speakers,
+                )
+            }
             Action::SessionExportOpenoats {
                 session,
                 to,

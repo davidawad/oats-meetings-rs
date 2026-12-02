@@ -268,6 +268,29 @@
       "status": "implemented"
     },
     {
+      "doc": "Export one session or every session as markdown, SRT or plain text into dir (default sessions.export_dir).",
+      "effect": "write",
+      "name": "session-export-files",
+      "params": [
+        {
+          "name": "session",
+          "required": false,
+          "type": "Option<String>"
+        },
+        {
+          "name": "format",
+          "required": true,
+          "type": "String"
+        },
+        {
+          "name": "dir",
+          "required": false,
+          "type": "Option<String>"
+        }
+      ],
+      "status": "implemented"
+    },
+    {
       "doc": "Copy a session into an OpenOats sessions folder (default: sessions/ in sessions.openoats_dir) in a form OpenOats lists and opens; overwrite=true replaces a different copy there.",
       "effect": "write",
       "name": "session-export-openoats",
