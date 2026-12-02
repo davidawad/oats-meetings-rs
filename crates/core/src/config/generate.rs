@@ -49,6 +49,8 @@ const THEMES_EXAMPLE: &str = r##"
 # font_mono = "JetBrains Mono"
 # [ui.themes.flat.style]
 # preset = "omarchy"        # square, 1px borders, no bezels/shadows, mono chrome, grid kept
+# icon_shape = "square"     # square, rounded or squircle
+# icon_style = "flat"       # flat, bigsur or glass
 # radius = 0                # square corners
 # borders = true
 # bezels = false            # no card frames

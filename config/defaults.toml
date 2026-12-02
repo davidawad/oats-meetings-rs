@@ -496,8 +496,6 @@ cursor_blink = "3s"
 cursor_blink_rate = "530ms"
 # How long a ui-select, ui-state or ui-invoke call waits for the window to answer before failing with timeout.
 drive_wait = "10s"
-# Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.
-icon = "theme"
 # The Live view scrolls to the newest line while a recording adds lines.
 live_follow = true
 # Most lines the Live view keeps for one recording; older lines drop first.
@@ -526,12 +524,20 @@ start_hidden = false
 theme = "system"
 # How often the window checks the theme's files (the Omarchy colors.toml, a theme .toml) for a change to re-theme live.
 theme_poll = "1s"
-# Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as "#RRGGBB" or "#RRGGBBAA" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (preset "none" or "omarchy", radius a number, the switches true or false). Pick one with ui.theme = "<name>". ctl config-set ui.themes.<name>.<token> edits one entry.
+# Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), colour tokens, fonts and [ui.themes.<name>.style] keys including icon_shape (square, rounded, squircle) and icon_style (flat, bigsur, glass). Pick one with ui.theme = "<name>". ctl config-set ui.themes.<name>.<token> edits one entry.
 themes = {}
 # How often the window re-reads the engine state (window visibility, capture hiding, tray).
 tick = "100ms"
 # IANA zone the window shows meeting times in, labelled with its abbreviation; empty is the system zone (TZ, else the OS setting).
 tz = ""
+
+[ui.icon]
+# Application icon silhouette: square, rounded or squircle; theme uses macOS squircle and other platforms square.
+shape = "theme"
+# Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.
+source = "theme"
+# Application icon finish: flat, bigsur or glass; theme uses macOS Big Sur and other platforms flat.
+style = "theme"
 
 [ui.keys]
 # Back out: close the shortcuts overlay or an open Settings dropdown, leave Recently deleted, clear the Sessions or Settings search, then the selection. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
@@ -628,6 +634,8 @@ shadows = "theme"
 # font_mono = "JetBrains Mono"
 # [ui.themes.flat.style]
 # preset = "omarchy"        # square, 1px borders, no bezels/shadows, mono chrome, grid kept
+# icon_shape = "square"     # square, rounded or squircle
+# icon_style = "flat"       # flat, bigsur or glass
 # radius = 0                # square corners
 # borders = true
 # bezels = false            # no card frames

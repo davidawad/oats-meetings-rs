@@ -268,8 +268,8 @@ pub struct Ui {
     /// `ui.theme`: a built-in (`system`, `dark`, `light`, `omarchy`), a `ui.themes` key or a
     /// theme file's path (`crate::theme`).
     pub theme: String,
-    /// `ui.icon`: `theme`, `default`, or a PNG file path.
-    pub icon: String,
+    /// Application icon source and visual options (`ui.icon.*`).
+    pub icon: UiIcon,
     pub themes: std::collections::BTreeMap<String, serde_json::Value>,
     pub theme_poll: Dur,
     pub style: UiStyle,
@@ -278,6 +278,18 @@ pub struct Ui {
     pub tz: String,
     /// `ui.keys.<command>`: the command's shortcuts (`config::shortcut`), empty for none.
     pub keys: std::collections::BTreeMap<String, String>,
+}
+
+/// `ui.icon`: source, shape and finish for the app and tray icon.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct UiIcon {
+    /// `theme`, `default`, or a PNG file path.
+    pub source: String,
+    /// `theme` uses the platform default, otherwise square, rounded or squircle.
+    pub shape: String,
+    /// `theme` uses the platform default, otherwise flat, bigsur or glass.
+    pub style: String,
 }
 
 /// `app.listen`: whether idle monitor audio may drive phrase hooks.

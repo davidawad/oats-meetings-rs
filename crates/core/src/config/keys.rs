@@ -197,6 +197,8 @@ pub fn is_ui_style_switch(path: &str) -> bool {
 }
 /// `ui.style.preset` and a theme's `[style] preset` (`crate::theme::preset_style`).
 pub const UI_STYLE_PRESET: &[&str] = &["none", "omarchy"];
+pub const UI_ICON_SHAPE: &[&str] = &["theme", "square", "rounded", "squircle"];
+pub const UI_ICON_STYLE: &[&str] = &["theme", "flat", "bigsur", "glass"];
 pub const UI_STYLE_DENSITY: &[&str] = &["theme", "compact", "regular", "comfortable"];
 pub const UI_MONITOR: &[&str] = &["window_visible", "always", "off"];
 pub const RECORD_AUTO_START_SOURCES: &[&str] = &["speaker", "mic", "either"];
@@ -636,7 +638,7 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
-        path: "ui.icon",
+        path: "ui.icon.source",
         kind: Kind::Str,
         default: Def::S("theme"),
         doc: "Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.",
@@ -644,10 +646,26 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.icon.shape",
+        kind: Kind::Enum(UI_ICON_SHAPE),
+        default: Def::S("theme"),
+        doc: "Application icon silhouette: square, rounded or squircle; theme uses macOS squircle and other platforms square.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.icon.style",
+        kind: Kind::Enum(UI_ICON_STYLE),
+        default: Def::S("theme"),
+        doc: "Application icon finish: flat, bigsur or glass; theme uses macOS Big Sur and other platforms flat.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.themes",
         kind: Kind::Themes,
         default: Def::EmptyTable,
-        doc: "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as \"#RRGGBB\" or \"#RRGGBBAA\" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (preset \"none\" or \"omarchy\", radius a number, the switches true or false). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
+        doc: "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), colour tokens, fonts and [ui.themes.<name>.style] keys including icon_shape (square, rounded, squircle) and icon_style (flat, bigsur, glass). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
         ui: false,
         reload: Reload::Live,
     },

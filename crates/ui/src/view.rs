@@ -1455,7 +1455,7 @@ impl MainWindow {
         let ui = &snap.config.ui;
         let key = ThemeKey {
             theme: ui.theme.clone(),
-            icon: ui.icon.clone(),
+            icon: ui.icon.source.clone(),
             themes: ui.themes.clone(),
             style: ui.style.clone(),
             omarchy: ui.omarchy_colors.clone(),
@@ -1473,7 +1473,7 @@ impl MainWindow {
             self.theme = t;
             self.theme_error = error;
             self.theme_key = Some(key);
-            crate::icon::apply(&ui.icon, self.theme, window);
+            crate::icon::apply(&ui.icon.source, self.theme, window);
         }
         theme::set(self.theme);
         if self.theme_watch.is_none() {

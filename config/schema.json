@@ -2424,11 +2424,43 @@
           "x-ui": false
         },
         "icon": {
-          "default": "theme",
-          "description": "Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.",
-          "type": "string",
-          "x-reload": "live",
-          "x-ui": true
+          "additionalProperties": false,
+          "properties": {
+            "shape": {
+              "default": "theme",
+              "description": "Application icon silhouette: square, rounded or squircle; theme uses macOS squircle and other platforms square.",
+              "enum": [
+                "theme",
+                "square",
+                "rounded",
+                "squircle"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "source": {
+              "default": "theme",
+              "description": "Application and tray icon: theme recolours the bundled icon from the active theme, default keeps the bundled colours, or a PNG file path. Theme icons update when the theme changes.",
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "style": {
+              "default": "theme",
+              "description": "Application icon finish: flat, bigsur or glass; theme uses macOS Big Sur and other platforms flat.",
+              "enum": [
+                "theme",
+                "flat",
+                "bigsur",
+                "glass"
+              ],
+              "type": "string",
+              "x-reload": "live",
+              "x-ui": true
+            }
+          },
+          "type": "object"
         },
         "keys": {
           "additionalProperties": false,
@@ -3190,7 +3222,7 @@
             "type": "object"
           },
           "default": {},
-          "description": "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), any colour token as \"#RRGGBB\" or \"#RRGGBBAA\" (bg, side, surface, raised, line, line2, text, dim, faint, accent, accent_ink, accent_soft, rec, rec_soft, rec_line, on_rec, pause, ok, warn, warn_soft, err, toggle_off, knob, you, remote_1..remote_3, grid, shadow), font_sans and font_mono (an installed family; bundled IBM Plex when it is missing) and a [ui.themes.<name>.style] table with the ui.style keys (preset \"none\" or \"omarchy\", radius a number, the switches true or false). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
+          "description": "Custom themes, one [ui.themes.<name>] table each: base (dark, light, omarchy or another ui.themes name; tokens it leaves unset are the base's), mode (dark or light), colour tokens, fonts and [ui.themes.<name>.style] keys including icon_shape (square, rounded, squircle) and icon_style (flat, bigsur, glass). Pick one with ui.theme = \"<name>\". ctl config-set ui.themes.<name>.<token> edits one entry.",
           "type": "object",
           "x-kind": "themes",
           "x-reload": "live",

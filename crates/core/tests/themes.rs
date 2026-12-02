@@ -172,3 +172,30 @@ fn ui_style_switches_accept_boolean_aliases_for_every_switch() {
         );
     }
 }
+
+#[test]
+fn icon_shape_and_finish_resolve_from_theme_then_ui_overrides() {
+    let d = tempfile::tempdir().unwrap();
+    let (e, _) = engine(d.path());
+    e.set("ui.themes.mine.style.icon_shape", &json!("rounded"), "test")
+        .unwrap();
+    e.set("ui.themes.mine.style.icon_style", &json!("glass"), "test")
+        .unwrap();
+    e.set("ui.theme", &json!("mine"), "test").unwrap();
+    let mut resolved = theme::resolve(&e.snapshot().config.ui, false).theme;
+    assert_eq!(resolved.style.icon_shape, theme::IconShape::Rounded);
+    assert_eq!(resolved.style.icon_style, theme::IconStyle::Glass);
+
+    e.set("ui.icon.shape", &json!("squircle"), "test").unwrap();
+    e.set("ui.icon.style", &json!("bigsur"), "test").unwrap();
+    resolved = theme::resolve(&e.snapshot().config.ui, false).theme;
+    assert_eq!(resolved.style.icon_shape, theme::IconShape::Squircle);
+    assert_eq!(resolved.style.icon_style, theme::IconStyle::BigSur);
+
+    e.set("ui.style.preset", &json!("omarchy"), "test").unwrap();
+    e.set("ui.icon.shape", &json!("theme"), "test").unwrap();
+    e.set("ui.icon.style", &json!("theme"), "test").unwrap();
+    resolved = theme::resolve(&e.snapshot().config.ui, false).theme;
+    assert_eq!(resolved.style.icon_shape, theme::IconShape::Square);
+    assert_eq!(resolved.style.icon_style, theme::IconStyle::Flat);
+}

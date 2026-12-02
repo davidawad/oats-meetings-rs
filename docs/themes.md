@@ -23,12 +23,12 @@ OS-matching built-in; the window logs why and `ctl ui-state` shows it as `theme_
 Settings > Appearance > Theme lists `system`, `dark`, `light`, `omarchy` (when an Omarchy theme is
 active) and every `ui.themes` entry.
 
-## Application icon: `ui.icon`
+## Application icon: `ui.icon.*`
 
-`ui.icon = "theme"` (the default) renders the same `oats_` wordmark shown at the top-left of the
+`ui.icon.source = "theme"` (the default) renders the same `oats_` wordmark shown at the top-left of the
 window, using the active chrome font, `text` for its letters, `accent` for its underscore, and the
 theme's `bg` and grid behind it. It updates with the window theme, including
-Omarchy colour-file changes. `ui.icon = "default"` keeps the bundled default-theme wordmark, and any other value
+Omarchy colour-file changes. `ui.icon.source = "default"` keeps the bundled default-theme wordmark, and any other value
 is read as a PNG file path. The selected icon is used by the macOS Dock and Cmd-Tab switcher, the
 Linux X11 window and hicolor desktop icon, and the tray. On Linux the icon is written to
 `~/.local/share/icons/hicolor/256x256/apps/oats-meetings-rs.png` (or `$XDG_DATA_HOME/icons/...`);
@@ -94,6 +94,12 @@ the wordmark and icon scale proportionally from the current 20px wordmark size. 
 theme's `[style]`, then the chosen theme's
 (its `preset` first, then its other keys), then `ui.style` (its `preset` first, then each key not
 `theme`).
+
+Application icon rendering is configured independently with `ui.icon.shape` (`square`, `rounded`,
+`squircle`) and `ui.icon.style` (`flat`, `bigsur`, `glass`). Both default to `theme`: macOS uses a
+Big Sur squircle with its soft shadow, while other platforms use a square flat mark. Flat rounded
+icons use full bleed; Big Sur and glass styles use the inset body and transparent shadow canvas.
+Theme tables can set `style.icon_shape` and `style.icon_style`; explicit `ui.icon.*` values win.
 
 ### Presets
 

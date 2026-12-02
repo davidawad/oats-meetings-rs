@@ -5,8 +5,10 @@ use std::io::Cursor;
 use cosmic_text::{
     Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent, Weight,
 };
+use image::imageops::{self, FilterType};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
 use oats_core::theme::Theme;
+use oats_core::theme::{IconShape, IconStyle};
 
 const DEFAULT_ICON: &[u8] = include_bytes!("../../../assets/icon/AppIcon.png");
 const IBM_PLEX_MONO: &[u8] = include_bytes!("../../../assets/fonts/IBMPlexMono-SemiBold.ttf");
@@ -14,6 +16,11 @@ const IBM_PLEX_SANS: &[u8] = include_bytes!("../../../assets/fonts/IBMPlexSans-S
 
 /// Render the `oats_` wordmark with the theme's resolved font and colour tokens.
 pub fn themed_png(theme: Theme) -> Result<Vec<u8>, String> {
+    let image = render_icon(theme);
+    encode(image)
+}
+
+fn render_icon(theme: Theme) -> RgbaImage {
     let [red, green, blue] = rgb(theme.bg);
     let mut image = RgbaImage::from_pixel(256, 256, Rgba([red, green, blue, 255]));
     draw_grid(&mut image, theme.grid);
@@ -23,7 +30,249 @@ pub fn themed_png(theme: Theme) -> Result<Vec<u8>, String> {
     for (x, y, colour, alpha) in ink {
         blend(&mut image, x, y, colour, alpha);
     }
-    encode(image)
+    compose_icon(image, theme)
+}
+
+fn compose_icon(flat: RgbaImage, theme: Theme) -> RgbaImage {
+    let size = 1024;
+    let body = 824;
+    let inset = (size - body) / 2;
+    let shape = theme.style.icon_shape;
+    let finish = theme.style.icon_style;
+    let inset_body = finish != IconStyle::Flat || shape == IconShape::Squircle;
+    let mut art = if !inset_body {
+        imageops::resize(&flat, size, size, FilterType::Lanczos3)
+    } else {
+        let small = imageops::resize(&flat, body, body, FilterType::Lanczos3);
+        let mut canvas = RgbaImage::from_pixel(size, size, Rgba([0, 0, 0, 0]));
+        imageops::overlay(&mut canvas, &small, i64::from(inset), i64::from(inset));
+        canvas
+    };
+    let mask = icon_mask(size, shape, inset_body);
+    let mut output = RgbaImage::from_pixel(size, size, Rgba([0, 0, 0, 0]));
+    if finish != IconStyle::Flat {
+        let alpha = if finish == IconStyle::BigSur {
+            0.30
+        } else {
+            0.35
+        };
+        let shadow = blurred_shadow(
+            &mask,
+            if finish == IconStyle::BigSur {
+                10.0
+            } else {
+                16.0
+            },
+            if finish == IconStyle::BigSur { 10 } else { 14 },
+            alpha,
+        );
+        output = shadow;
+        if finish == IconStyle::Glass {
+            let contact = blurred_shadow(&mask, 3.0, 3, 0.25);
+            for (under, top) in output.pixels_mut().zip(contact.pixels()) {
+                *under = over_pixel(*under, *top);
+            }
+        }
+    }
+    for (pixel, mask_pixel) in art.pixels_mut().zip(mask.pixels()) {
+        pixel[3] = ((u16::from(pixel[3]) * u16::from(mask_pixel[0])) / 255) as u8;
+    }
+    for (under, top) in output.pixels_mut().zip(art.pixels()) {
+        *under = over_pixel(*under, *top);
+    }
+    if finish == IconStyle::Glass {
+        for pixel in output.pixels_mut() {
+            if pixel[3] > 0 {
+                *pixel = over_pixel(*pixel, Rgba([255, 255, 255, 13]));
+            }
+        }
+        let gloss_mask = icon_mask_with_margin(size, shape, inset_body, body as f32 * 0.04);
+        let inner_mask = icon_mask_with_margin(size, shape, inset_body, 3.0);
+        let inverse = RgbaImage::from_fn(size, size, |x, y| {
+            let value = 255 - mask.get_pixel(x, y)[0];
+            Rgba([value, value, value, value])
+        });
+        let inner_glow = imageops::blur(&inverse, 17.0);
+        let gloss_end = (inset + body * 55 / 100) as f32;
+        for y in 0..size {
+            for x in 0..size {
+                let m = mask.get_pixel(x, y)[0];
+                let inv = inner_glow.get_pixel(x, y)[0];
+                if m > 0 {
+                    let top = 1.0 - y as f32 / size as f32;
+                    let gloss = if (y as f32) < gloss_end {
+                        (f32::from(gloss_mask.get_pixel(x, y)[0])
+                            * (1.0 - y as f32 / gloss_end).clamp(0.0, 1.0)
+                            * 0.20) as u8
+                    } else {
+                        0
+                    };
+                    let edge = m.saturating_sub(inner_mask.get_pixel(x, y)[0]);
+                    let rim = (f32::from(edge) * (0.18 + top * 0.67)) as u8;
+                    let glow = (f32::from(inv.min(m)) * (0.25 + top * 0.75) * 0.44) as u8;
+                    let shade = if y > size / 2 {
+                        (f32::from(inv.min(m)) * ((y - size / 2) as f32 / (size / 2) as f32) * 0.40)
+                            as u8
+                    } else {
+                        0
+                    };
+                    let pixel = output.get_pixel_mut(x, y);
+                    if gloss > 0 || rim > 0 || glow > 0 {
+                        *pixel =
+                            over_pixel(*pixel, Rgba([255, 255, 255, gloss.max(rim).max(glow)]));
+                    }
+                    if shade > 0 {
+                        *pixel = over_pixel(*pixel, Rgba([0, 0, 0, shade]));
+                    }
+                }
+            }
+        }
+    }
+    output
+}
+
+fn icon_mask(size: u32, shape: IconShape, inset: bool) -> RgbaImage {
+    icon_mask_with_margin(size, shape, inset, 0.0)
+}
+
+fn icon_mask_with_margin(size: u32, shape: IconShape, inset: bool, margin: f32) -> RgbaImage {
+    let body = if inset {
+        size as f32 * 824.0 / 1024.0 - margin * 2.0
+    } else {
+        size as f32 - margin * 2.0
+    };
+    let offset = (size as f32 - body) / 2.0;
+    let radius = body * 0.2237;
+    let extent = match shape {
+        IconShape::Square => 0.0,
+        IconShape::Rounded => radius,
+        IconShape::Squircle => radius * 1.528,
+    };
+    let scale = 3.0;
+    let left = offset * scale;
+    let top = offset * scale;
+    let right = (offset + body) * scale;
+    let bottom = (offset + body) * scale;
+    let edge = extent * scale;
+    let power = if shape == IconShape::Squircle {
+        2.0 / 5.0
+    } else {
+        1.0
+    };
+    let mut builder = tiny_skia::PathBuilder::new();
+    builder.move_to(left + edge, top);
+    let arc = |builder: &mut tiny_skia::PathBuilder,
+               cx: f32,
+               cy: f32,
+               from: f32,
+               to: f32,
+               power: f32,
+               edge: f32| {
+        for step in 1..=24 {
+            let angle = from + (to - from) * step as f32 / 24.0;
+            let cos = angle.cos();
+            let sin = angle.sin();
+            let x = cx + cos.signum() * cos.abs().powf(power) * edge;
+            let y = cy + sin.signum() * sin.abs().powf(power) * edge;
+            builder.line_to(x, y);
+        }
+    };
+    builder.line_to(right - edge, top);
+    arc(
+        &mut builder,
+        right - edge,
+        top + edge,
+        -std::f32::consts::FRAC_PI_2,
+        0.0,
+        power,
+        edge,
+    );
+    builder.line_to(right, bottom - edge);
+    arc(
+        &mut builder,
+        right - edge,
+        bottom - edge,
+        0.0,
+        std::f32::consts::FRAC_PI_2,
+        power,
+        edge,
+    );
+    builder.line_to(left + edge, bottom);
+    arc(
+        &mut builder,
+        left + edge,
+        bottom - edge,
+        std::f32::consts::FRAC_PI_2,
+        std::f32::consts::PI,
+        power,
+        edge,
+    );
+    builder.line_to(left, top + edge);
+    arc(
+        &mut builder,
+        left + edge,
+        top + edge,
+        std::f32::consts::PI,
+        std::f32::consts::PI * 1.5,
+        power,
+        edge,
+    );
+    builder.close();
+    let Some(path) = builder.finish() else {
+        return RgbaImage::new(size, size);
+    };
+    let raster_size = (size as f32 * scale) as u32;
+    let Some(mut pixmap) = tiny_skia::Pixmap::new(raster_size, raster_size) else {
+        return RgbaImage::new(size, size);
+    };
+    pixmap.fill_path(
+        &path,
+        &tiny_skia::Paint::default(),
+        tiny_skia::FillRule::Winding,
+        tiny_skia::Transform::identity(),
+        None,
+    );
+    let mut mask = RgbaImage::new(size, size);
+    for y in 0..size {
+        for x in 0..size {
+            let mut alpha = 0u16;
+            for sy in 0..3 {
+                for sx in 0..3 {
+                    let index = (((y * 3 + sy) * raster_size + x * 3 + sx) * 4 + 3) as usize;
+                    alpha += u16::from(pixmap.data()[index]);
+                }
+            }
+            let value = (alpha / 9) as u8;
+            mask.put_pixel(x, y, Rgba([value, value, value, value]));
+        }
+    }
+    mask
+}
+
+fn blurred_shadow(mask: &RgbaImage, sigma: f32, dy: u32, opacity: f32) -> RgbaImage {
+    let alpha = imageops::blur(mask, sigma);
+    let mut shadow = RgbaImage::new(mask.width(), mask.height());
+    for y in 0..mask.height() {
+        for x in 0..mask.width() {
+            let source_y = y.saturating_sub(dy);
+            let value = (f32::from(alpha.get_pixel(x, source_y)[0]) * opacity) as u8;
+            shadow.put_pixel(x, y, Rgba([0, 0, 0, value]));
+        }
+    }
+    shadow
+}
+
+fn over_pixel(under: Rgba<u8>, top: Rgba<u8>) -> Rgba<u8> {
+    let a = u32::from(top[3]);
+    let channel = |index: usize| {
+        ((u32::from(top[index]) * a + u32::from(under[index]) * (255 - a) + 127) / 255) as u8
+    };
+    Rgba([
+        channel(0),
+        channel(1),
+        channel(2),
+        (a + u32::from(under[3]) * (255 - a) / 255) as u8,
+    ])
 }
 
 fn icon_font_system() -> FontSystem {
@@ -113,12 +362,17 @@ fn center_ink(mut ink: Vec<(i32, i32, [u8; 3], u8)>) -> Vec<(i32, i32, [u8; 3], 
 pub fn png_for(setting: &str, theme: Theme) -> Result<Vec<u8>, String> {
     match setting {
         "theme" => themed_png(theme),
-        "default" => Ok(DEFAULT_ICON.to_vec()),
+        "default" => {
+            let image = image::load_from_memory(DEFAULT_ICON)
+                .map_err(|error| error.to_string())?
+                .to_rgba8();
+            encode(compose_icon(image, theme))
+        }
         path => {
             let bytes = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
             let image =
                 image::load_from_memory(&bytes).map_err(|error| format!("{path}: {error}"))?;
-            encode(image.to_rgba8())
+            encode(compose_icon(image.to_rgba8(), theme))
         }
     }
 }
@@ -217,6 +471,56 @@ fn rgb(colour: u32) -> [u8; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masks_follow_the_requested_icon_shape() {
+        let squircle = icon_mask(1024, IconShape::Squircle, true);
+        let rounded = icon_mask(1024, IconShape::Rounded, false);
+        let square = icon_mask(1024, IconShape::Square, false);
+        assert_eq!(squircle.get_pixel(0, 0)[0], 0);
+        assert_eq!(rounded.get_pixel(0, 0)[0], 0);
+        assert_eq!(square.get_pixel(0, 0)[0], 255);
+    }
+
+    #[test]
+    fn only_shadowed_finishes_draw_pixels_below_the_body() {
+        let mask = icon_mask(1024, IconShape::Squircle, true);
+        let bigsur = blurred_shadow(&mask, 10.0, 10, 0.30);
+        let glass = blurred_shadow(&mask, 16.0, 14, 0.35);
+        let mut theme = Theme::dark();
+        theme.style.icon_shape = IconShape::Squircle;
+        theme.style.icon_style = IconStyle::Flat;
+        let flat = render_icon(theme);
+        assert!(bigsur.get_pixel(512, 930)[3] > 0);
+        assert!(glass.get_pixel(512, 930)[3] > 0);
+        assert_eq!(flat.get_pixel(512, 930)[3], 0);
+    }
+
+    #[test]
+    fn default_and_explicit_icon_options_render_stable_sample_pixels() {
+        let mut theme = Theme::dark();
+        theme.style.icon_shape = IconShape::Squircle;
+        theme.style.icon_style = IconStyle::BigSur;
+        let rendered = render_icon(theme);
+        assert_eq!(rendered.dimensions(), (1024, 1024));
+        assert_eq!(rendered.get_pixel(0, 0)[3], 0);
+        assert!(rendered.get_pixel(512, 520)[3] > 0);
+        assert!(rendered.get_pixel(512, 930)[3] > 0);
+    }
+
+    #[test]
+    fn bundled_default_icon_uses_the_configured_mask_and_finish() {
+        let mut theme = Theme::dark();
+        theme.style.icon_shape = IconShape::Rounded;
+        theme.style.icon_style = IconStyle::BigSur;
+        let png = png_for("default", theme).expect("default icon applies shape and finish");
+        let image = image::load_from_memory(&png)
+            .expect("styled default icon decodes")
+            .to_rgba8();
+        assert_eq!(image.dimensions(), (1024, 1024));
+        assert_eq!(image.get_pixel(0, 0)[3], 0);
+        assert!(image.get_pixel(512, 930)[3] > 0);
+    }
 
     fn shaped_family_names(theme: &Theme, fonts: &mut FontSystem) -> Vec<String> {
         let family = wordmark_family(fonts, theme);

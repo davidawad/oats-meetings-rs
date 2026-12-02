@@ -62,6 +62,8 @@ pub const STYLE_KEYS: &[&str] = &[
     "mono",
     "density",
     "font_size",
+    "icon_shape",
+    "icon_style",
 ];
 
 const DARK_TOML: &str = include_str!("../themes/dark.toml");
@@ -100,6 +102,46 @@ pub struct Style {
     pub density: Density,
     /// Base UI text size in pixels.
     pub font_size: u32,
+    pub icon_shape: IconShape,
+    pub icon_style: IconStyle,
+}
+
+/// Application icon silhouette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconShape {
+    Square,
+    Rounded,
+    Squircle,
+}
+
+/// Application icon finish.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IconStyle {
+    Flat,
+    BigSur,
+    Glass,
+}
+
+impl IconShape {
+    fn named(value: &str) -> Option<Self> {
+        match value {
+            "square" => Some(Self::Square),
+            "rounded" => Some(Self::Rounded),
+            "squircle" => Some(Self::Squircle),
+            _ => None,
+        }
+    }
+}
+
+impl IconStyle {
+    fn named(value: &str) -> Option<Self> {
+        match value {
+            "flat" => Some(Self::Flat),
+            "bigsur" => Some(Self::BigSur),
+            "glass" => Some(Self::Glass),
+            _ => None,
+        }
+    }
 }
 
 /// The style keys a preset sets. Keys set beside the preset win over it. `omarchy` leaves the
@@ -114,6 +156,8 @@ pub fn preset_style(p: StylePreset) -> StyleDef {
             bezels: Some(false),
             shadows: Some(false),
             mono: Some(true),
+            icon_shape: Some(IconShape::Square),
+            icon_style: Some(IconStyle::Flat),
             ..StyleDef::default()
         },
     }
@@ -273,6 +317,16 @@ impl Theme {
         if let Ok(r) = u32::try_from(s.radius) {
             st.radius = r;
         }
+        if ui.icon.shape != "theme" {
+            if let Some(shape) = IconShape::named(&ui.icon.shape) {
+                st.icon_shape = shape;
+            }
+        }
+        if ui.icon.style != "theme" {
+            if let Some(style) = IconStyle::named(&ui.icon.style) {
+                st.icon_style = style;
+            }
+        }
         let pick = |sw: StyleSwitch, cur: bool| match sw {
             StyleSwitch::Theme => cur,
             StyleSwitch::On => true,
@@ -373,6 +427,8 @@ pub struct StyleDef {
     pub mono: Option<bool>,
     pub density: Option<Density>,
     pub font_size: Option<u32>,
+    pub icon_shape: Option<IconShape>,
+    pub icon_style: Option<IconStyle>,
 }
 
 impl Def {
@@ -439,6 +495,8 @@ impl StyleDef {
         st.mono = self.mono.unwrap_or(st.mono);
         st.density = self.density.unwrap_or(st.density);
         st.font_size = self.font_size.unwrap_or(st.font_size);
+        st.icon_shape = self.icon_shape.unwrap_or(st.icon_shape);
+        st.icon_style = self.icon_style.unwrap_or(st.icon_style);
     }
 
     fn from_value(v: &Value) -> Result<StyleDef, String> {
@@ -491,6 +549,20 @@ impl StyleDef {
                                     "style.font_size must be a whole number from 10 to 24, got {x}"
                                 )
                             })?,
+                    )
+                }
+                "icon_shape" => {
+                    s.icon_shape = Some(
+                        IconShape::named(x.as_str().unwrap_or_default()).ok_or_else(|| {
+                            format!("style.icon_shape must be square, rounded or squircle, got {x}")
+                        })?,
+                    )
+                }
+                "icon_style" => {
+                    s.icon_style = Some(
+                        IconStyle::named(x.as_str().unwrap_or_default()).ok_or_else(|| {
+                            format!("style.icon_style must be flat, bigsur or glass, got {x}")
+                        })?,
                     )
                 }
                 other => {
@@ -563,6 +635,16 @@ fn builtin(name: &str) -> Theme {
             mono: false,
             density: Density::Regular,
             font_size: 14,
+            icon_shape: if cfg!(target_os = "macos") {
+                IconShape::Squircle
+            } else {
+                IconShape::Square
+            },
+            icon_style: if cfg!(target_os = "macos") {
+                IconStyle::BigSur
+            } else {
+                IconStyle::Flat
+            },
         },
         font_sans: "",
         font_mono: "",
