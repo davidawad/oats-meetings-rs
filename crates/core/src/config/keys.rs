@@ -854,7 +854,7 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
-        path: "ui.keys.session-export",
+        path: "ui.keys.sessions-export",
         kind: Kind::Keys,
         default: Def::S("mod-shift-e"),
         doc: "Export the selected session in Sessions using the chosen export folder (or sessions.export_dir). Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",

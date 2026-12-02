@@ -249,7 +249,7 @@ impl MainWindow {
                 self.state.sessions_ui.selected.clear();
                 self.state.sessions_ui.selection_anchor = None;
             }
-            "session-export" => {
+            "sessions-export" => {
                 if self.state.tab != Tab::Sessions {
                     return false;
                 }

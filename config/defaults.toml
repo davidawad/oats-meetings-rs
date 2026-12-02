@@ -580,8 +580,6 @@ record-stop = "mod-shift-s, s"
 record-toggle = "space"
 # Search: on Settings, focus its search bar (filters settings live); anywhere else, open Sessions with the search box focused. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 search = "/"
-# Export the selected session in Sessions using the chosen export folder (or sessions.export_dir). Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
-session-export = "mod-shift-e"
 # Reload the session list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 session-list = "mod-r"
 # New session: clear the Live tab of the finished session it shows (it stays in Sessions), ready for the next Start. Only while idle. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
@@ -590,6 +588,8 @@ session-new = "mod-shift-n, n"
 session-playback-toggle = "space"
 # Clear the bulk selection in Sessions. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-clear-selection = "mod-shift-d"
+# Export the selected session in Sessions using the chosen export folder (or sessions.export_dir). Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+sessions-export = "mod-shift-e"
 # Select the next item in Sessions, Templates, Calendar, Models or an open Settings dropdown. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-next = "j, down"
 # Open the selected session's notes or template editor; in an open Settings dropdown, pick the highlighted option. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

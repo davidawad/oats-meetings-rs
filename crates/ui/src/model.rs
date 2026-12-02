@@ -198,7 +198,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     action("session-list", "Reload the session list", "Sessions"),
     window(
-        "session-export",
+        "sessions-export",
         "Export selected session as Markdown",
         "Sessions",
     ),
