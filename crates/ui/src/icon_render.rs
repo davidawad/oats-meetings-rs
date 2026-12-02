@@ -18,44 +18,95 @@ pub fn themed_png(theme: Theme) -> Result<Vec<u8>, String> {
     let mut image = RgbaImage::from_pixel(256, 256, Rgba([red, green, blue, 255]));
     draw_grid(&mut image, theme.grid);
 
-    let font_size = theme.style.font_size as f32 * 4.0 * 20.0 / 14.0;
+    let mut fonts = icon_font_system();
+    let ink = center_ink(fitted_wordmark_ink(theme, &mut fonts));
+    for (x, y, colour, alpha) in ink {
+        blend(&mut image, x, y, colour, alpha);
+    }
+    encode(image)
+}
+
+fn icon_font_system() -> FontSystem {
     let mut fonts = FontSystem::new();
+    // FontSystem::new loads installed system fonts. Add Plex afterward so it remains available
+    // as the explicit fallback for themes that name a family that is not installed.
     fonts.db_mut().load_font_data(IBM_PLEX_MONO.to_vec());
     fonts.db_mut().load_font_data(IBM_PLEX_SANS.to_vec());
-    let mut buffer = Buffer::new(&mut fonts, Metrics::new(font_size, font_size * 1.25));
-    buffer.set_size(Some(256.0), Some(256.0));
-    let attrs = Attrs::new()
-        .family(Family::Name(theme.chrome_font()))
-        .weight(Weight::SEMIBOLD);
-    buffer.set_text("oats_", &attrs, Shaping::Advanced, None);
-    buffer.shape_until_scroll(&mut fonts, false);
+    fonts
+}
 
-    let mut cache = SwashCache::new();
-    let mut ink = Vec::new();
-    for run in buffer.layout_runs() {
-        for glyph in run.glyphs {
-            let physical = glyph.physical((0.0, 0.0), 1.0);
-            let Some(raster) = cache.get_image(&mut fonts, physical.cache_key).as_ref() else {
-                continue;
-            };
-            let x = physical.x + raster.placement.left;
-            let y = physical.y - raster.placement.top;
-            let colour = if glyph.start >= 4 {
-                theme.accent
-            } else {
-                theme.text
-            };
-            ink.extend(glyph_pixels(raster, x, y, colour));
-        }
+fn wordmark_family(fonts: &FontSystem, theme: &Theme) -> &'static str {
+    let requested = theme.chrome_font();
+    let query = cosmic_text::fontdb::Query {
+        families: &[cosmic_text::fontdb::Family::Name(requested)],
+        weight: cosmic_text::fontdb::Weight::SEMIBOLD,
+        stretch: cosmic_text::fontdb::Stretch::Normal,
+        style: cosmic_text::fontdb::Style::Normal,
+    };
+    if fonts.db().query(&query).is_some() {
+        requested
+    } else if theme.style.mono {
+        "IBM Plex Mono"
+    } else {
+        "IBM Plex Sans"
     }
+}
+
+fn fitted_wordmark_ink(theme: Theme, fonts: &mut FontSystem) -> Vec<(i32, i32, [u8; 3], u8)> {
+    let family = wordmark_family(fonts, &theme);
+    let mut font_size = theme.style.font_size as f32 * 4.0 * 20.0 / 14.0;
+    loop {
+        let mut buffer = Buffer::new(fonts, Metrics::new(font_size, font_size * 1.25));
+        buffer.set_size(Some(256.0), Some(256.0));
+        let attrs = Attrs::new()
+            .family(Family::Name(family))
+            .weight(Weight::SEMIBOLD);
+        buffer.set_text("oats_", &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(fonts, false);
+
+        let mut cache = SwashCache::new();
+        let mut ink = Vec::new();
+        for run in buffer.layout_runs() {
+            for glyph in run.glyphs {
+                let physical = glyph.physical((0.0, 0.0), 1.0);
+                let Some(raster) = cache.get_image(fonts, physical.cache_key).as_ref() else {
+                    continue;
+                };
+                let x = physical.x + raster.placement.left;
+                let y = physical.y - raster.placement.top;
+                let colour = if glyph.start >= 4 {
+                    theme.accent
+                } else {
+                    theme.text
+                };
+                ink.extend(glyph_pixels(raster, x, y, colour));
+            }
+        }
+
+        let Some((min_x, max_x, min_y, max_y)) = ink_bounds(&ink) else {
+            return ink;
+        };
+        let width = max_x - min_x;
+        let height = max_y - min_y;
+        let safe_extent = 256.0 * 0.76;
+        if width as f32 <= safe_extent && height as f32 <= safe_extent {
+            return ink;
+        }
+        let scale = (safe_extent / width.max(height) as f32) * 0.99;
+        font_size *= scale;
+    }
+}
+
+fn center_ink(mut ink: Vec<(i32, i32, [u8; 3], u8)>) -> Vec<(i32, i32, [u8; 3], u8)> {
     if let Some((min_x, max_x, min_y, max_y)) = ink_bounds(&ink) {
         let shift_x = (256 - (max_x - min_x)) / 2 - min_x;
         let shift_y = (256 - (max_y - min_y)) / 2 - min_y;
-        for (x, y, colour, alpha) in ink {
-            blend(&mut image, x + shift_x, y + shift_y, colour, alpha);
+        for (x, y, _, _) in &mut ink {
+            *x += shift_x;
+            *y += shift_y;
         }
     }
-    encode(image)
+    ink
 }
 
 /// PNG bytes for an icon setting: the bundled mark, its themed rendering, or a custom PNG.
@@ -167,6 +218,23 @@ fn rgb(colour: u32) -> [u8; 3] {
 mod tests {
     use super::*;
 
+    fn shaped_family_names(theme: &Theme, fonts: &mut FontSystem) -> Vec<String> {
+        let family = wordmark_family(fonts, theme);
+        let mut buffer = Buffer::new(fonts, Metrics::new(56.0, 70.0));
+        buffer.set_size(Some(256.0), Some(256.0));
+        let attrs = Attrs::new()
+            .family(Family::Name(family))
+            .weight(Weight::SEMIBOLD);
+        buffer.set_text("oats_", &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(fonts, false);
+        buffer
+            .layout_runs()
+            .flat_map(|run| run.glyphs.iter())
+            .filter_map(|glyph| fonts.db().face(glyph.font_id))
+            .flat_map(|face| face.families.iter().map(|(name, _)| name.clone()))
+            .collect()
+    }
+
     #[test]
     fn icon_uses_the_chrome_font_and_wordmark_colour_tokens() {
         let mut mono = Theme::dark();
@@ -200,6 +268,76 @@ mod tests {
         assert_ne!(
             themed_png(small).expect("small icon renders"),
             themed_png(large).expect("large icon renders")
+        );
+    }
+
+    #[test]
+    fn fitted_wordmark_ink_stays_inside_the_safe_area_for_all_theme_sizes_and_styles() {
+        for font_size in [10, 14, 28] {
+            for mono in [false, true] {
+                let mut theme = Theme::dark();
+                theme.style.font_size = font_size;
+                theme.style.mono = mono;
+                theme.font_sans = "IBM Plex Sans";
+                theme.font_mono = "IBM Plex Mono";
+                let mut fonts = icon_font_system();
+                let ink = center_ink(fitted_wordmark_ink(theme, &mut fonts));
+                let (min_x, max_x, min_y, max_y) = ink_bounds(&ink).expect("wordmark has ink");
+                assert!(
+                    min_x >= 31,
+                    "left edge {min_x} for size {font_size}, mono {mono}"
+                );
+                assert!(
+                    max_x <= 225,
+                    "right edge {max_x} for size {font_size}, mono {mono}"
+                );
+                assert!(
+                    min_y >= 31,
+                    "top edge {min_y} for size {font_size}, mono {mono}"
+                );
+                assert!(
+                    max_y <= 225,
+                    "bottom edge {max_y} for size {font_size}, mono {mono}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn installed_non_plex_theme_family_is_used_by_the_glyph_run() {
+        let mut fonts = icon_font_system();
+        let family = fonts
+            .db()
+            .faces()
+            .flat_map(|face| face.families.iter().map(|(name, _)| name.as_str()))
+            .find(|name| !name.starts_with("IBM Plex"))
+            .expect("a non-Plex system family is installed")
+            .to_owned();
+        let family: &'static str = Box::leak(family.into_boxed_str());
+        let mut theme = Theme::dark();
+        theme.style.mono = false;
+        theme.font_sans = family;
+
+        let names = shaped_family_names(&theme, &mut fonts);
+        assert!(!names.is_empty(), "the wordmark produced glyphs");
+        assert!(
+            names.iter().all(|name| name == family),
+            "requested {family}, got {names:?}"
+        );
+    }
+
+    #[test]
+    fn missing_theme_family_falls_back_to_bundled_plex() {
+        let mut fonts = icon_font_system();
+        let mut theme = Theme::dark();
+        theme.style.mono = false;
+        theme.font_sans = "Oats Missing Test Family";
+
+        let names = shaped_family_names(&theme, &mut fonts);
+        assert!(!names.is_empty(), "the wordmark produced glyphs");
+        assert!(
+            names.iter().all(|name| name == "IBM Plex Sans"),
+            "missing family should use bundled Plex Sans, got {names:?}"
         );
     }
 }
