@@ -197,6 +197,11 @@ pub const BINDINGS: &[Binding] = &[
         "Sessions",
     ),
     action("session-list", "Reload the session list", "Sessions"),
+    window(
+        "session-export",
+        "Export selected session as Markdown",
+        "Sessions",
+    ),
     window("back", "Back", "Window"),
     window("view-back", "Previous view", "Window"),
     window("view-forward", "Next view", "Window"),

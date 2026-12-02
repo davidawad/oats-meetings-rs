@@ -580,6 +580,8 @@ record-stop = "mod-shift-s, s"
 record-toggle = "space"
 # Search: on Settings, focus its search bar (filters settings live); anywhere else, open Sessions with the search box focused. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 search = "/"
+# Export the selected session in Sessions using the chosen export folder (or sessions.export_dir). Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+session-export = "mod-shift-e"
 # Reload the session list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 session-list = "mod-r"
 # New session: clear the Live tab of the finished session it shows (it stays in Sessions), ready for the next Start. Only while idle. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

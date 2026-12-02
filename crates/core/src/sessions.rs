@@ -1484,7 +1484,7 @@ mod tests {
         );
         assert!(srt_text.contains("Dana:"), "{srt_text}");
 
-        for format in ["markdown", "txt"] {
+        for format in ["markdown", "srt", "txt"] {
             let result = store
                 .export_files(None, format, &output, "", chrono_tz::UTC, &config.speakers)
                 .unwrap();
@@ -1493,11 +1493,13 @@ mod tests {
             let text = std::fs::read_to_string(path).unwrap();
             if format == "markdown" {
                 assert!(text.contains("# Acme sync"), "{text}");
-            } else {
+            } else if format == "txt" {
                 assert!(
                     text.contains("2026-10-20") && text.contains("Dana:"),
                     "{text}"
                 );
+            } else {
+                assert!(text.contains("Dana:") && text.contains(" --> "), "{text}");
             }
         }
     }

@@ -2619,6 +2619,14 @@
               "x-reload": "live",
               "x-ui": true
             },
+            "session-export": {
+              "default": "mod-shift-e",
+              "description": "Export the selected session in Sessions using the chosen export folder (or sessions.export_dir). Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
             "session-list": {
               "default": "mod-r",
               "description": "Reload the session list. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",

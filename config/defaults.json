@@ -306,6 +306,7 @@
       "record-stop": "mod-shift-s, s",
       "record-toggle": "space",
       "search": "/",
+      "session-export": "mod-shift-e",
       "session-list": "mod-r",
       "session-new": "mod-shift-n, n",
       "session-playback-toggle": "space",

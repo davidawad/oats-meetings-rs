@@ -32,6 +32,7 @@ pub(crate) const SPEAKER_NAME: &str = "session:speaker-name";
 pub(crate) const TAG: &str = "session:tag";
 pub(crate) const SEARCH: &str = "session:search";
 pub(crate) const BULK_TAG: &str = "session:bulk-tag";
+pub(crate) const EXPORT_DIR: &str = "session:export-folder";
 
 /// Sessions-tab state the rest of the window does not need.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -62,6 +63,10 @@ pub struct Ui {
     pub selection_anchor: Option<String>,
     /// Sessions moved to the app trash by the last bulk action, for Undo.
     pub undo_trash: Vec<String>,
+    /// Optional folder entered on the Sessions view; empty falls back to sessions.export_dir.
+    pub export_dir: Option<String>,
+    /// Whether export buttons target every session or only the selected one.
+    pub export_all: bool,
 }
 
 struct SplitHandle;
@@ -308,6 +313,12 @@ pub fn sync_hits(st: &mut State, engine: &Engine) {
 pub fn commit(st: &mut State, engine: &Engine) {
     let Some(e) = st.edit.clone() else { return };
     let buf = e.buf.trim().to_string();
+    if e.path == EXPORT_DIR {
+        st.sessions_ui.export_dir = (!buf.is_empty()).then_some(buf);
+        st.edit = None;
+        st.status = "Export folder updated".into();
+        return;
+    }
     if e.path == SEARCH {
         st.sessions_ui.query = buf;
         st.edit = None;
@@ -443,6 +454,26 @@ fn open_speaker_name(
     w.state.sessions_ui.speaker_id = Some(speaker.to_string());
     w.state.sessions_ui.speaker_global = false;
     open(w, SPEAKER_NAME, label, window, cx);
+}
+
+pub(super) fn export(w: &mut MainWindow, format: &str, session: Option<String>) {
+    let dir = w.state.sessions_ui.export_dir.clone();
+    match model::dispatch(
+        &w.engine,
+        "session-export-files",
+        json!({"session": session, "format": format, "dir": dir}),
+    ) {
+        Ok(v) => {
+            let count = v["count"].as_u64().unwrap_or(0);
+            w.state.status = format!(
+                "Exported {count} session{} as {}",
+                if count == 1 { "" } else { "s" },
+                format.to_uppercase()
+            );
+        }
+        Err(e) => w.state.status = e.to_string(),
+    }
+    w.state.refresh(&w.engine);
 }
 
 pub fn untag(st: &mut State, engine: &Engine, id: &str, tag: &str) {
@@ -1289,6 +1320,51 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                 cx.notify();
             },
         ));
+    let export_id = s.id.clone();
+    let all = w.state.sessions_ui.export_all;
+    actions = actions
+        .child(chip(
+            "session-export-scope",
+            if all { "Export all" } else { "Export selected" },
+            Kind::Secondary,
+            cx,
+            |this, _, cx| {
+                this.state.sessions_ui.export_all = !this.state.sessions_ui.export_all;
+                cx.notify();
+            },
+        ))
+        .child(chip(
+            "session-export-markdown",
+            "Markdown",
+            Kind::Primary,
+            cx,
+            {
+                let id = export_id.clone();
+                move |this, _, cx| {
+                    export(this, "markdown", (!all).then_some(id.clone()));
+                    cx.notify();
+                }
+            },
+        ))
+        .child(chip("session-export-srt", "SRT", Kind::Secondary, cx, {
+            let id = export_id.clone();
+            move |this, _, cx| {
+                export(this, "srt", (!all).then_some(id.clone()));
+                cx.notify();
+            }
+        }))
+        .child(chip(
+            "session-export-txt",
+            "Plain text",
+            Kind::Secondary,
+            cx,
+            {
+                move |this, _, cx| {
+                    export(this, "txt", (!all).then_some(export_id.clone()));
+                    cx.notify();
+                }
+            },
+        ));
     if s.utterances == 0 {
         let busy = w.state.sessions_ui.transcribing.as_deref() == Some(s.id.as_str());
         let sid = s.id.clone();
@@ -1412,6 +1488,14 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
         .child(actions)
         .child(tags)
         .child(speaker_controls);
+    col = col.child(input(
+            w,
+            EXPORT_DIR,
+            w.state.sessions_ui.export_dir.as_deref().unwrap_or(""),
+            "Export folder (default from Settings)",
+            w.state.sessions_ui.export_dir.clone().unwrap_or_default(),
+            cx,
+        ));
     if editing == Some(RENAME) {
         col = col.child(input(w, RENAME, "", "New title", s.title.clone(), cx));
     }

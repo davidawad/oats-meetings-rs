@@ -249,6 +249,15 @@ impl MainWindow {
                 self.state.sessions_ui.selected.clear();
                 self.state.sessions_ui.selection_anchor = None;
             }
+            "session-export" => {
+                if self.state.tab != Tab::Sessions {
+                    return false;
+                }
+                let Some(session) = self.state.selected.clone() else {
+                    return false;
+                };
+                sessions::export(self, "markdown", Some(session));
+            }
             "list-page-next" | "list-page-prev" => {
                 if self.state.tab == Tab::Settings {
                     if !settings::step_focus(&mut self.state, id == "list-page-next", true) {
@@ -1171,6 +1180,40 @@ mod tests {
 
         keys(cx, &own("shift-d"));
         view.read_with(cx, |v, _| assert!(v.state.sessions_ui.selected.is_empty()));
+    }
+
+    #[test]
+    fn configured_session_export_shortcut_writes_markdown_for_the_selection() {
+        let output = tempfile::tempdir().unwrap();
+        let export_dir = output.path().join("chosen-folder");
+        let export_dir_text = export_dir.to_string_lossy().to_string();
+        let (engine, dir) = testutil::engine(&[("sessions.export_dir", json!(export_dir_text))]);
+        seed(dir.path(), &["s1"]);
+        std::fs::write(
+            dir.path().join("sessions/s1/transcript.final.jsonl"),
+            "{\"speaker\":\"you\",\"text\":\"hello\",\"timestamp\":\"2026-10-21T10:00:01Z\"}\n",
+        )
+        .unwrap();
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+        view.update(cx, |v, cx| {
+            v.refresh(cx);
+            v.switch_tab(Tab::Sessions, cx);
+            v.state.select(&v.engine, "s1");
+        });
+
+        keys(cx, &own("shift-e"));
+
+        let entries = std::fs::read_dir(&export_dir).unwrap().count();
+        assert_eq!(entries, 1, "shortcut should export the selected session");
+        let path = std::fs::read_dir(&export_dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let markdown = std::fs::read_to_string(path).unwrap();
+        assert!(markdown.contains("# T s1"), "{markdown}");
     }
 
     #[test]
