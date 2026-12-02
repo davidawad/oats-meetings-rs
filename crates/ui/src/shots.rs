@@ -283,6 +283,23 @@ fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
                 .expect("set export folder for render")
         });
         shoot(&mut cx, format!("sessions-{name}-export-after.png"));
+        if name == "dark" {
+            cx.update(|cx| {
+                window
+                    .update(cx, |w, _, _| {
+                        w.state.sessions_ui.export_menu = Some("detail".into());
+                    })
+                    .expect("open detail export menu")
+            });
+            shoot(&mut cx, "sessions-export-menu-detail.png".into());
+            cx.update(|cx| {
+                window
+                    .update(cx, |w, _, _| {
+                        w.state.sessions_ui.export_menu = None;
+                    })
+                    .expect("close detail export menu")
+            });
+        }
         // Before and after a speaker rename in each theme: the transcript labels, speaker chip
         // and row filter source all update from the session's `speakerNames` mapping.
         shoot(&mut cx, format!("sessions-{name}-speaker-before.png"));
@@ -313,6 +330,23 @@ fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
                 .expect("set bulk selection")
         });
         shoot(&mut cx, format!("sessions-{name}-selected.png"));
+        if name == "dark" {
+            cx.update(|cx| {
+                window
+                    .update(cx, |w, _, _| {
+                        w.state.sessions_ui.export_menu = Some("bulk".into());
+                    })
+                    .expect("open bulk export menu")
+            });
+            shoot(&mut cx, "sessions-export-menu-bulk.png".into());
+            cx.update(|cx| {
+                window
+                    .update(cx, |w, _, _| {
+                        w.state.sessions_ui.export_menu = None;
+                    })
+                    .expect("close bulk export menu")
+            });
+        }
         if name == "dark" {
             // Scrolled into Yesterday: its heading stays pinned over the list.
             cx.update(|cx| {

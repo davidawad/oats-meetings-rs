@@ -11,8 +11,8 @@ use std::time::Duration;
 use chrono::{DateTime, Datelike, Duration as Days, Utc};
 use chrono_tz::Tz;
 use gpui::{
-    div, prelude::*, px, rgb, AnyElement, Context, DefiniteLength, DragMoveEvent, FontWeight,
-    InteractiveElement, SharedString, Window,
+    anchored, deferred, div, prelude::*, px, rgb, AnyElement, Context, DefiniteLength,
+    DragMoveEvent, FontWeight, InteractiveElement, SharedString, Window,
 };
 use oats_core::config::typed::DeleteMode;
 use oats_core::control::engine::Engine;
@@ -65,8 +65,10 @@ pub struct Ui {
     pub undo_trash: Vec<String>,
     /// Optional folder entered on the Sessions view; empty falls back to sessions.export_dir.
     pub export_dir: Option<String>,
-    /// Whether export buttons target every session or only the selected one.
-    pub export_all: bool,
+    /// Which Sessions export menu is open (`detail` or `bulk`).
+    pub export_menu: Option<String>,
+    /// Where the on-demand folder editor belongs after choosing it from an export menu.
+    pub export_folder_context: Option<String>,
 }
 
 struct SplitHandle;
@@ -315,6 +317,7 @@ pub fn commit(st: &mut State, engine: &Engine) {
     let buf = e.buf.trim().to_string();
     if e.path == EXPORT_DIR {
         st.sessions_ui.export_dir = (!buf.is_empty()).then_some(buf);
+        st.sessions_ui.export_folder_context = None;
         st.edit = None;
         st.status = "Export folder updated".into();
         return;
@@ -705,6 +708,106 @@ fn open(
     cx.notify();
 }
 
+fn export_action(
+    this: &mut MainWindow,
+    format: &str,
+    session: Option<&str>,
+    ids: Option<&[String]>,
+) {
+    if let Some(ids) = ids {
+        this.state.status = match export_many(
+            &this.engine,
+            ids,
+            format,
+            this.state.sessions_ui.export_dir.clone(),
+        ) {
+            Ok(()) => format!(
+                "Exported {} sessions as {}",
+                ids.len(),
+                export_format_name(format)
+            ),
+            Err(error) => error,
+        };
+    } else if let Some(session) = session {
+        export(this, format, Some(session.to_string()));
+    }
+}
+
+fn export_format_name(format: &str) -> &'static str {
+    match format {
+        "markdown" => "Markdown",
+        "srt" => "SRT",
+        _ => "plain text",
+    }
+}
+
+/// A compact export trigger and its format/folder menu. An unset override is passed through so
+/// exports use `sessions.export_dir` from Settings.
+fn export_control(
+    w: &MainWindow,
+    cx: &mut Context<MainWindow>,
+    id: &'static str,
+    session: Option<String>,
+    ids: Option<Vec<String>>,
+) -> AnyElement {
+    let menu_open = w.state.sessions_ui.export_menu.as_deref() == Some(id);
+    let mut control = div().relative().flex_none().child(
+        kit::button(id, "Export ▾", Kind::Primary, Size::Sm, true).on_click(cx.listener(
+            move |this, _, _, cx| {
+                let menu = &mut this.state.sessions_ui.export_menu;
+                *menu = if menu.as_deref() == Some(id) {
+                    None
+                } else {
+                    Some(id.into())
+                };
+                cx.notify();
+            },
+        )),
+    );
+    if menu_open {
+        let formats = [
+            ("markdown", "Markdown"),
+            ("srt", "SRT"),
+            ("txt", "Plain text"),
+        ];
+        let items = formats.into_iter().map(|(format, label)| {
+            let session = session.clone();
+            let ids = ids.clone();
+            kit::menu_item(format!("{id}-{format}"), label, false).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.state.sessions_ui.export_menu = None;
+                    export_action(this, format, session.as_deref(), ids.as_deref());
+                    cx.notify();
+                },
+            ))
+        });
+        let choose_folder = kit::menu_item(format!("{id}-folder"), "Choose folder…", false)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.state.sessions_ui.export_menu = None;
+                this.state.sessions_ui.export_folder_context = Some(id.into());
+                let configured = this.engine.snapshot().config.sessions.export_dir.clone();
+                let seed = this
+                    .state
+                    .sessions_ui
+                    .export_dir
+                    .clone()
+                    .unwrap_or(configured);
+                open(this, EXPORT_DIR, &seed, window, cx);
+            }));
+        control = control.child(
+            div().absolute().top(px(34.)).left_0().child(deferred(
+                anchored().child(
+                    kit::menu()
+                        .id(format!("{id}-menu"))
+                        .children(items)
+                        .child(choose_folder),
+                ),
+            )),
+        );
+    }
+    control.into_any_element()
+}
+
 /// A text box: shows the open buffer with a caret, else `shown` (or `hint` dimmed when empty).
 fn input(
     w: &MainWindow,
@@ -752,8 +855,11 @@ fn input(
                 "Cancel",
                 Kind::Secondary,
                 cx,
-                |this, _, cx| {
+                move |this, _, cx| {
                     this.state.cancel_edit();
+                    if path == EXPORT_DIR {
+                        this.state.sessions_ui.export_folder_context = None;
+                    }
                     cx.notify();
                 },
             ));
@@ -1179,8 +1285,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         .child(search);
     if !selected.is_empty() {
         let ids_for_trash = selected.clone();
-        let ids_for_export = selected.clone();
-        let export_dir = w.state.sessions_ui.export_dir.clone();
+        let ids_for_export = selected.iter().cloned().collect::<Vec<_>>();
         let label = delete_label(w.engine.snapshot().config.sessions.delete_mode);
         list = list.child(
             div()
@@ -1227,64 +1332,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                         cx.notify();
                     },
                 ))
-                .child(chip(
-                    "sessions-bulk-export-markdown",
-                    "Markdown",
-                    Kind::Primary,
-                    cx,
-                    {
-                        let ids = ids_for_export.clone();
-                        let dir = export_dir.clone();
-                        move |this, _, cx| {
-                            this.state.status =
-                                match export_many(&this.engine, &ids, "markdown", dir.clone()) {
-                                    Ok(()) => {
-                                        format!("Exported {} sessions as Markdown", ids.len())
-                                    }
-                                    Err(error) => error,
-                                };
-                            cx.notify();
-                        }
-                    },
-                ))
-                .child(chip(
-                    "sessions-bulk-export-srt",
-                    "SRT",
-                    Kind::Secondary,
-                    cx,
-                    {
-                        let ids = ids_for_export.clone();
-                        let dir = export_dir.clone();
-                        move |this, _, cx| {
-                            this.state.status =
-                                match export_many(&this.engine, &ids, "srt", dir.clone()) {
-                                    Ok(()) => format!("Exported {} sessions as SRT", ids.len()),
-                                    Err(error) => error,
-                                };
-                            cx.notify();
-                        }
-                    },
-                ))
-                .child(chip(
-                    "sessions-bulk-export-txt",
-                    "Plain text",
-                    Kind::Secondary,
-                    cx,
-                    move |this, _, cx| {
-                        this.state.status = match export_many(
-                            &this.engine,
-                            &ids_for_export,
-                            "txt",
-                            export_dir.clone(),
-                        ) {
-                            Ok(()) => {
-                                format!("Exported {} sessions as plain text", ids_for_export.len())
-                            }
-                            Err(error) => error,
-                        };
-                        cx.notify();
-                    },
-                ))
+                .child(export_control(w, cx, "bulk", None, Some(ids_for_export)))
                 .child(chip(
                     "sessions-bulk-clear",
                     "Clear",
@@ -1297,6 +1345,21 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                     },
                 )),
         );
+        if w.state
+            .edit
+            .as_ref()
+            .is_some_and(|edit| edit.path == EXPORT_DIR)
+            && w.state.sessions_ui.export_folder_context.as_deref() == Some("bulk")
+        {
+            list = list.child(input(
+                w,
+                EXPORT_DIR,
+                w.state.sessions_ui.export_dir.as_deref().unwrap_or(""),
+                "Export folder",
+                w.state.sessions_ui.export_dir.clone().unwrap_or_default(),
+                cx,
+            ));
+        }
     } else if !w.state.sessions_ui.undo_trash.is_empty() {
         list = list.child(chip(
             "sessions-undo-trash",
@@ -1396,51 +1459,7 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                 cx.notify();
             },
         ));
-    let export_id = s.id.clone();
-    let all = w.state.sessions_ui.export_all;
-    actions = actions
-        .child(chip(
-            "session-export-scope",
-            if all { "Export all" } else { "Export selected" },
-            Kind::Secondary,
-            cx,
-            |this, _, cx| {
-                this.state.sessions_ui.export_all = !this.state.sessions_ui.export_all;
-                cx.notify();
-            },
-        ))
-        .child(chip(
-            "session-export-markdown",
-            "Markdown",
-            Kind::Primary,
-            cx,
-            {
-                let id = export_id.clone();
-                move |this, _, cx| {
-                    export(this, "markdown", (!all).then_some(id.clone()));
-                    cx.notify();
-                }
-            },
-        ))
-        .child(chip("session-export-srt", "SRT", Kind::Secondary, cx, {
-            let id = export_id.clone();
-            move |this, _, cx| {
-                export(this, "srt", (!all).then_some(id.clone()));
-                cx.notify();
-            }
-        }))
-        .child(chip(
-            "session-export-txt",
-            "Plain text",
-            Kind::Secondary,
-            cx,
-            {
-                move |this, _, cx| {
-                    export(this, "txt", (!all).then_some(export_id.clone()));
-                    cx.notify();
-                }
-            },
-        ));
+    actions = actions.child(export_control(w, cx, "detail", Some(s.id.clone()), None));
     if s.utterances == 0 {
         let busy = w.state.sessions_ui.transcribing.as_deref() == Some(s.id.as_str());
         let sid = s.id.clone();
@@ -1622,14 +1641,18 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
         .child(actions)
         .child(tags)
         .child(speaker_controls);
-    col = col.child(input(
-        w,
-        EXPORT_DIR,
-        w.state.sessions_ui.export_dir.as_deref().unwrap_or(""),
-        "Export folder (default from Settings)",
-        w.state.sessions_ui.export_dir.clone().unwrap_or_default(),
-        cx,
-    ));
+    if editing == Some(EXPORT_DIR)
+        && w.state.sessions_ui.export_folder_context.as_deref() == Some("detail")
+    {
+        col = col.child(input(
+            w,
+            EXPORT_DIR,
+            w.state.sessions_ui.export_dir.as_deref().unwrap_or(""),
+            "Export folder (default from Settings)",
+            w.state.sessions_ui.export_dir.clone().unwrap_or_default(),
+            cx,
+        ));
+    }
     if editing == Some(RENAME) {
         col = col.child(input(w, RENAME, "", "New title", s.title.clone(), cx));
     }

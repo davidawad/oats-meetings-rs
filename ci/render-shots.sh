@@ -22,15 +22,16 @@ test_bin=$(cargo test -p oats-ui --lib --no-run --message-format=json |
   python3 -c '
 import json
 import sys
+test_bin = None
 for line in sys.stdin:
     message = json.loads(line)
     if (message.get("reason") == "compiler-artifact"
             and message.get("target", {}).get("name") == "oats_ui"
-            and message.get("profile", {}).get("test")):
-        print(message["executable"])
-        break
-else:
+            and message.get("profile", {}).get("test") and test_bin is None):
+        test_bin = message["executable"]
+if test_bin is None:
     raise SystemExit("cargo did not report the oats-ui test binary")
+print(test_bin)
 ')
 "$GLIBC/lib/ld-linux-x86-64.so.2" \
   --library-path "$GLIBC/lib:$GCC_LIB/lib:$LD_LIBRARY_PATH" \
@@ -50,3 +51,5 @@ cp "$render_dir/sessions-light-export-before.png" "$shots_dir/export-before-ligh
 cp "$render_dir/sessions-light-export-after.png" "$shots_dir/export-after-light.png"
 cp "$render_dir/sessions-gruvbox-omarchy-export-before.png" "$shots_dir/export-before-gruvbox.png"
 cp "$render_dir/sessions-gruvbox-omarchy-export-after.png" "$shots_dir/export-after-gruvbox.png"
+cp "$render_dir/sessions-export-menu-detail.png" "$shots_dir/export-menu-detail.png"
+cp "$render_dir/sessions-export-menu-bulk.png" "$shots_dir/export-menu-bulk.png"
