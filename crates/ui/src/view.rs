@@ -1436,8 +1436,11 @@ impl MainWindow {
                             .outline_r(t.line)
                             .text_size(px(12.))
                             .text_color(rgb(t.dim))
-                            .debug_selector(|| "version-label".into())
-                            .child(concat!("v", env!("CARGO_PKG_VERSION"))),
+                            .child(
+                                div()
+                                    .debug_selector(|| "version-label".into())
+                                    .child(concat!("v", env!("CARGO_PKG_VERSION"))),
+                            ),
                     )
                     .child(self.status_bar(source, cx)),
             )
@@ -2146,7 +2149,7 @@ mod tests {
     fn sidebar_version_shares_the_footer_baseline_across_styles() {
         for preset in ["none", "omarchy"] {
             for density in ["theme", "compact", "regular", "comfortable"] {
-                for font_size in [10, 24] {
+                for font_size in 10..=24 {
                     let cfg = [
                         ("ui.style.preset", json!(preset)),
                         ("ui.style.density", json!(density)),
