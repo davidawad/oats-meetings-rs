@@ -1014,6 +1014,14 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.keys.sessions-rename-speaker",
+        kind: Kind::Keys,
+        default: Def::S("mod-alt-r"),
+        doc: "Rename the first speaker in the selected session. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.keys.search",
         kind: Kind::Keys,
         default: Def::S("/"),

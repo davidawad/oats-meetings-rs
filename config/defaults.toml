@@ -592,6 +592,8 @@ sessions-next = "j, down"
 sessions-open = "enter"
 # Select the previous item in Sessions, Templates, Calendar, Models or an open Settings dropdown. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 sessions-prev = "k, up"
+# Rename the first speaker in the selected session. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
+sessions-rename-speaker = "mod-alt-r"
 # Open Settings on the microphone device row (audio.mic.device), as clicking the microphone in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.
 settings-mic-device = "m"
 # Open Settings on the system audio device row (audio.system.device), as clicking it in the status line does. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.

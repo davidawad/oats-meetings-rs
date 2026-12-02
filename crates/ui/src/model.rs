@@ -152,6 +152,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     window("sessions-next", "Next session", "Sessions"),
     window("sessions-prev", "Previous session", "Sessions"),
+    window("sessions-rename-speaker", "Rename a speaker", "Sessions"),
     window(
         "session-playback-toggle",
         "Play or pause session audio",

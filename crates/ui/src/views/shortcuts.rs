@@ -216,6 +216,27 @@ impl MainWindow {
                     return false;
                 }
             }
+            "sessions-rename-speaker" => {
+                if self.state.tab != Tab::Sessions {
+                    return false;
+                }
+                let Some(speaker) = self
+                    .state
+                    .transcript
+                    .first()
+                    .map(|line| line.speaker.clone())
+                else {
+                    return false;
+                };
+                let labels = self.transcript_labels();
+                let label = labels
+                    .get(&speaker)
+                    .cloned()
+                    .unwrap_or_else(|| speaker.clone());
+                self.state.sessions_ui.speaker_id = Some(speaker);
+                self.state.sessions_ui.speaker_global = false;
+                self.state.begin_edit(sessions::SPEAKER_NAME, &label);
+            }
             "list-page-next" | "list-page-prev" => {
                 if self.state.tab == Tab::Settings {
                     if !settings::step_focus(&mut self.state, id == "list-page-next", true) {

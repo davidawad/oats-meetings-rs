@@ -312,6 +312,7 @@
       "sessions-next": "j, down",
       "sessions-open": "enter",
       "sessions-prev": "k, up",
+      "sessions-rename-speaker": "mod-alt-r",
       "settings-mic-device": "m",
       "settings-system-device": "a",
       "tab-calendar": "5, alt-5, mod-5",

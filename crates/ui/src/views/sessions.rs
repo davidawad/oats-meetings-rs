@@ -28,6 +28,7 @@ use crate::theme::{self, Skin};
 use crate::view::{edit_text, MainWindow};
 
 pub(crate) const RENAME: &str = "session:rename";
+pub(crate) const SPEAKER_NAME: &str = "session:speaker-name";
 pub(crate) const TAG: &str = "session:tag";
 pub(crate) const SEARCH: &str = "session:search";
 
@@ -50,6 +51,10 @@ pub struct Ui {
     pub zone: Option<Tz>,
     /// Temporary width while the split handle is being dragged; persisted on drop.
     pub list_width: Option<u32>,
+    /// Speaker id currently being renamed in the selected transcript.
+    pub speaker_id: Option<String>,
+    /// Rename this speaker in every session containing the selected stable id.
+    pub speaker_global: bool,
 }
 
 struct SplitHandle;
@@ -301,6 +306,45 @@ pub fn commit(st: &mut State, engine: &Engine) {
         st.edit = None;
         return;
     }
+    if e.path == SPEAKER_NAME {
+        let Some(id) = st.selected.clone() else {
+            st.edit = None;
+            return;
+        };
+        let Some(speaker) = st.sessions_ui.speaker_id.clone() else {
+            st.edit = None;
+            return;
+        };
+        let name = buf;
+        let result = if st.sessions_ui.speaker_global {
+            rename_speaker_globally(st, engine, &speaker, &name)
+        } else {
+            model::dispatch(
+                engine,
+                "session-speaker-name",
+                json!({"session": id, "speaker": speaker, "name": name}),
+            )
+            .map(|_| ())
+        };
+        match result {
+            Ok(()) => {
+                st.edit = None;
+                st.sessions_ui.speaker_id = None;
+                st.status.clear();
+                st.refresh(engine);
+                if let Some(selected) = st.selected.clone() {
+                    st.select(engine, &selected);
+                }
+            }
+            Err(err) => {
+                st.edit = Some(Edit {
+                    error: Some(err.to_string()),
+                    ..e
+                });
+            }
+        }
+        return;
+    }
     let Some(id) = st.selected.clone() else {
         st.edit = None;
         return;
@@ -334,6 +378,48 @@ pub fn commit(st: &mut State, engine: &Engine) {
             })
         }
     }
+}
+
+fn rename_speaker_globally(
+    st: &mut State,
+    engine: &Engine,
+    speaker: &str,
+    name: &str,
+) -> oats_core::config::Result<()> {
+    let ids: Vec<String> = st
+        .sessions
+        .iter()
+        .map(|session| session.id.clone())
+        .collect();
+    for session in ids {
+        let transcript = model::dispatch(engine, "transcript-get", json!({"session": session}))?;
+        let occurs = transcript["speaker_names"].get(speaker).is_some()
+            || transcript["utterances"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|utterance| utterance["speaker"].as_str() == Some(speaker));
+        if occurs {
+            model::dispatch(
+                engine,
+                "session-speaker-name",
+                json!({"session": session, "speaker": speaker, "name": name}),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn open_speaker_name(
+    w: &mut MainWindow,
+    speaker: &str,
+    label: &str,
+    window: &mut Window,
+    cx: &mut Context<MainWindow>,
+) {
+    w.state.sessions_ui.speaker_id = Some(speaker.to_string());
+    w.state.sessions_ui.speaker_global = false;
+    open(w, SPEAKER_NAME, label, window, cx);
 }
 
 pub fn untag(st: &mut State, engine: &Engine, id: &str, tag: &str) {
@@ -960,6 +1046,33 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                     cx.notify();
                 }))
         }));
+    let labels = w.transcript_labels();
+    let speakers = w
+        .state
+        .transcript
+        .iter()
+        .map(|line| line.speaker.clone())
+        .collect::<BTreeSet<_>>();
+    let speaker_controls = div()
+        .flex()
+        .flex_wrap()
+        .gap(px(5.))
+        .items_center()
+        .child(kit::mono("Speakers"))
+        .children(speakers.into_iter().map(|speaker| {
+            let label = labels
+                .get(&speaker)
+                .cloned()
+                .unwrap_or_else(|| speaker.to_string());
+            let selector = format!("speaker-rename-{speaker}");
+            chip(
+                selector,
+                format!("Rename {label}"),
+                Kind::Secondary,
+                cx,
+                move |this, window, cx| open_speaker_name(this, &speaker, &label, window, cx),
+            )
+        }));
     let editing = w.state.edit.as_ref().map(|e| e.path);
     let full_title = title_of(s);
     let title_preview = full_title
@@ -1003,7 +1116,8 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                 ),
         )
         .child(actions)
-        .child(tags);
+        .child(tags)
+        .child(speaker_controls);
     if editing == Some(RENAME) {
         col = col.child(input(w, RENAME, "", "New title", s.title.clone(), cx));
     }
@@ -1016,6 +1130,60 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
             String::new(),
             cx,
         ));
+    }
+    if editing == Some(SPEAKER_NAME) {
+        let global = w.state.sessions_ui.speaker_global;
+        col = col.child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(input(
+                    w,
+                    SPEAKER_NAME,
+                    "",
+                    "New speaker label",
+                    w.state
+                        .edit
+                        .as_ref()
+                        .map(|edit| edit.buf.clone())
+                        .unwrap_or_default(),
+                    cx,
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(5.))
+                        .child(chip(
+                            "speaker-rename-session",
+                            "This session",
+                            if global {
+                                Kind::Secondary
+                            } else {
+                                Kind::Primary
+                            },
+                            cx,
+                            |this, _, cx| {
+                                this.state.sessions_ui.speaker_global = false;
+                                cx.notify();
+                            },
+                        ))
+                        .child(chip(
+                            "speaker-rename-global",
+                            "All sessions",
+                            if global {
+                                Kind::Primary
+                            } else {
+                                Kind::Secondary
+                            },
+                            cx,
+                            |this, _, cx| {
+                                this.state.sessions_ui.speaker_global = true;
+                                cx.notify();
+                            },
+                        )),
+                ),
+        );
     }
     col.into_any_element()
 }
@@ -1499,6 +1667,106 @@ mod tests {
         assert!(st.selected.is_none() && st.transcript.is_empty());
         assert!(st.status.starts_with("Deleted a"), "{}", st.status);
         assert!(!dir.path().join("sessions/a").exists());
+    }
+
+    #[test]
+    fn speaker_names_can_be_changed_for_one_session_or_every_session_with_that_voice() {
+        let (engine, dir) = testutil::engine(&[]);
+        seed(dir.path(), "a", "Standup", &[]);
+        seed(dir.path(), "b", "Retro", &[]);
+        seed(dir.path(), "c", "One-sided", &[]);
+        std::fs::write(
+            dir.path()
+                .join("sessions")
+                .join("c")
+                .join("transcript.final.jsonl"),
+            "{\"speaker\":\"them\",\"text\":\"hello\"}\n",
+        )
+        .unwrap();
+        let mut st = State::default();
+        st.refresh(&engine);
+        st.select(&engine, "a");
+        st.sessions_ui.speaker_id = Some("you".into());
+
+        typed(&mut st, SPEAKER_NAME, "Alex");
+        commit(&mut st, &engine);
+        assert_eq!(
+            model::dispatch(&engine, "session-get", json!({"session":"a"})).unwrap()["metadata"]
+                ["speakerNames"]["you"],
+            "Alex"
+        );
+        assert!(
+            model::dispatch(&engine, "session-get", json!({"session":"b"})).unwrap()["metadata"]
+                ["speakerNames"]
+                .get("you")
+                .is_none()
+        );
+        assert_eq!(st.transcript_names["you"], "Alex");
+        assert!(
+            matches(&st.sessions[0], "alex", Tz::UTC, Utc::now())
+                || matches(&st.sessions[1], "alex", Tz::UTC, Utc::now())
+        );
+
+        st.sessions_ui.speaker_id = Some("you".into());
+        st.sessions_ui.speaker_global = true;
+        typed(&mut st, SPEAKER_NAME, "Casey");
+        commit(&mut st, &engine);
+        for id in ["a", "b"] {
+            let session = model::dispatch(&engine, "session-get", json!({"session": id})).unwrap();
+            assert_eq!(
+                session["metadata"]["speakerNames"]["you"], "Casey",
+                "session {id}"
+            );
+        }
+        assert!(st
+            .sessions
+            .iter()
+            .filter(|session| session.id != "c")
+            .all(|session| matches(session, "casey", Tz::UTC, Utc::now())));
+        assert!(!matches(
+            st.sessions
+                .iter()
+                .find(|session| session.id == "c")
+                .unwrap(),
+            "casey",
+            Tz::UTC,
+            Utc::now()
+        ));
+        assert!(
+            model::dispatch(&engine, "session-get", json!({"session":"c"})).unwrap()["metadata"]
+                ["speakerNames"]
+                .get("you")
+                .is_none()
+        );
+        assert_eq!(st.transcript_names["you"], "Casey");
+    }
+
+    #[test]
+    fn speaker_rename_is_available_from_the_session_ui_and_keyboard_command() {
+        let (engine, dir) = testutil::engine(&[]);
+        seed(dir.path(), "a", "Standup", &[]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = cx.add_window_view(|_, _| MainWindow::new(engine.clone()));
+        view.update(cx, |w, cx| {
+            w.state.tab = Tab::Sessions;
+            w.state.select(&w.engine, "a");
+            assert_eq!(
+                w.press_keys("mod-alt-r", cx).unwrap(),
+                Some("sessions-rename-speaker")
+            );
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("speaker-rename-you").is_some());
+        assert!(cx.debug_bounds("session:speaker-name-save").is_some());
+        assert!(cx.debug_bounds("speaker-rename-global").is_some());
+        view.read_with(cx, |w, _| {
+            assert_eq!(w.state.sessions_ui.speaker_id.as_deref(), Some("you"));
+            assert_eq!(
+                w.state.edit.as_ref().map(|edit| edit.path),
+                Some(SPEAKER_NAME)
+            );
+        });
     }
 
     struct Says;

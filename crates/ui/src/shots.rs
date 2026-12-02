@@ -16,6 +16,7 @@ use chrono::{DateTime, Duration as Span, Utc};
 use gpui::{point, px, size, AppContext, HeadlessAppContext};
 use serde_json::{json, Value};
 
+use crate::model;
 use crate::state::Tab;
 use crate::testutil;
 use crate::view::MainWindow;
@@ -258,6 +259,24 @@ fn render_sessions(out: &Path) {
             println!("rendered {}", path.display());
         };
         shoot(&mut cx, format!("sessions-{name}.png"));
+        // Before and after a speaker rename in each theme: the transcript labels, speaker chip
+        // and row filter source all update from the session's `speakerNames` mapping.
+        shoot(&mut cx, format!("sessions-{name}-speaker-before.png"));
+        model::dispatch(
+            &engine,
+            "session-speaker-name",
+            json!({"session": "session_design", "speaker": "remote_1", "name": "Avery Chen"}),
+        )
+        .expect("rename fixture speaker");
+        cx.update(|cx| {
+            window
+                .update(cx, |w, _, _| {
+                    w.state.refresh(&engine);
+                    w.state.select(&engine, "session_design");
+                })
+                .expect("reload renamed session")
+        });
+        shoot(&mut cx, format!("sessions-{name}-speaker-after.png"));
         if name == "dark" {
             // Scrolled into Yesterday: its heading stays pinned over the list.
             cx.update(|cx| {
