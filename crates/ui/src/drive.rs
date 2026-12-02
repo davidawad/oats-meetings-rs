@@ -394,7 +394,13 @@ impl MainWindow {
                 if ids.is_empty() {
                     return Err(bad("sessions.export-selected: select sessions first"));
                 }
-                sessions::export_many(&self.engine, &ids).map_err(bad)?;
+                sessions::export_many(
+                    &self.engine,
+                    &ids,
+                    "markdown",
+                    self.state.sessions_ui.export_dir.clone(),
+                )
+                .map_err(bad)?;
             }
             "sessions.undo-trash" => {
                 sessions::undo_trash(&mut self.state, &self.engine).map_err(bad)?

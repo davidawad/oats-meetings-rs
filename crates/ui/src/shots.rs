@@ -274,6 +274,15 @@ fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
         if !suffix.is_empty() {
             continue;
         }
+        shoot(&mut cx, format!("sessions-{name}-export-before.png"));
+        cx.update(|cx| {
+            window
+                .update(cx, |w, _, _| {
+                    w.state.sessions_ui.export_dir = Some("~/Documents/session exports".into());
+                })
+                .expect("set export folder for render")
+        });
+        shoot(&mut cx, format!("sessions-{name}-export-after.png"));
         // Before and after a speaker rename in each theme: the transcript labels, speaker chip
         // and row filter source all update from the session's `speakerNames` mapping.
         shoot(&mut cx, format!("sessions-{name}-speaker-before.png"));

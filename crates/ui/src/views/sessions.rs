@@ -574,10 +574,19 @@ pub fn undo_trash(st: &mut State, engine: &Engine) -> Result<(), String> {
 }
 
 /// Export every selected session using the configured export directory.
-pub fn export_many(engine: &Engine, ids: &[String]) -> Result<(), String> {
+pub fn export_many(
+    engine: &Engine,
+    ids: &[String],
+    format: &str,
+    dir: Option<String>,
+) -> Result<(), String> {
     for id in ids {
-        model::dispatch(engine, "session-export", json!({"session": id}))
-            .map_err(|error| error.to_string())?;
+        model::dispatch(
+            engine,
+            "session-export-files",
+            json!({"session": id, "format": format, "dir": dir.clone()}),
+        )
+        .map_err(|error| error.to_string())?;
     }
     Ok(())
 }
@@ -1150,6 +1159,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
     if !selected.is_empty() {
         let ids_for_trash = selected.clone();
         let ids_for_export = selected.clone();
+        let export_dir = w.state.sessions_ui.export_dir.clone();
         let label = delete_label(w.engine.snapshot().config.sessions.delete_mode);
         list = list.child(
             div()
@@ -1197,13 +1207,58 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                     },
                 ))
                 .child(chip(
-                    "sessions-bulk-export",
-                    "Export",
+                    "sessions-bulk-export-markdown",
+                    "Markdown",
                     Kind::Primary,
                     cx,
+                    {
+                        let ids = ids_for_export.clone();
+                        let dir = export_dir.clone();
+                        move |this, _, cx| {
+                            this.state.status =
+                                match export_many(&this.engine, &ids, "markdown", dir.clone()) {
+                                    Ok(()) => {
+                                        format!("Exported {} sessions as Markdown", ids.len())
+                                    }
+                                    Err(error) => error,
+                                };
+                            cx.notify();
+                        }
+                    },
+                ))
+                .child(chip(
+                    "sessions-bulk-export-srt",
+                    "SRT",
+                    Kind::Secondary,
+                    cx,
+                    {
+                        let ids = ids_for_export.clone();
+                        let dir = export_dir.clone();
+                        move |this, _, cx| {
+                            this.state.status =
+                                match export_many(&this.engine, &ids, "srt", dir.clone()) {
+                                    Ok(()) => format!("Exported {} sessions as SRT", ids.len()),
+                                    Err(error) => error,
+                                };
+                            cx.notify();
+                        }
+                    },
+                ))
+                .child(chip(
+                    "sessions-bulk-export-txt",
+                    "Plain text",
+                    Kind::Secondary,
+                    cx,
                     move |this, _, cx| {
-                        this.state.status = match export_many(&this.engine, &ids_for_export) {
-                            Ok(()) => format!("Exported {} sessions", ids_for_export.len()),
+                        this.state.status = match export_many(
+                            &this.engine,
+                            &ids_for_export,
+                            "txt",
+                            export_dir.clone(),
+                        ) {
+                            Ok(()) => {
+                                format!("Exported {} sessions as plain text", ids_for_export.len())
+                            }
                             Err(error) => error,
                         };
                         cx.notify();
@@ -1489,13 +1544,13 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
         .child(tags)
         .child(speaker_controls);
     col = col.child(input(
-            w,
-            EXPORT_DIR,
-            w.state.sessions_ui.export_dir.as_deref().unwrap_or(""),
-            "Export folder (default from Settings)",
-            w.state.sessions_ui.export_dir.clone().unwrap_or_default(),
-            cx,
-        ));
+        w,
+        EXPORT_DIR,
+        w.state.sessions_ui.export_dir.as_deref().unwrap_or(""),
+        "Export folder (default from Settings)",
+        w.state.sessions_ui.export_dir.clone().unwrap_or_default(),
+        cx,
+    ));
     if editing == Some(RENAME) {
         col = col.child(input(w, RENAME, "", "New title", s.title.clone(), cx));
     }
@@ -1916,8 +1971,22 @@ mod tests {
         let ids = vec!["a".to_string(), "b".to_string()];
         tag_many(&mut st, &engine, &ids, "work, team").unwrap();
         assert!(st.sessions.iter().all(|row| row.tags == ["work", "team"]));
-        export_many(&engine, &ids).unwrap();
-        assert!(std::fs::read_dir(&export).unwrap().next().is_some());
+        export_many(&engine, &ids, "markdown", None).unwrap();
+        export_many(&engine, &ids, "srt", None).unwrap();
+        export_many(&engine, &ids, "txt", None).unwrap();
+        let files = std::fs::read_dir(&export)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect::<Vec<_>>();
+        assert!(files
+            .iter()
+            .any(|path| path.extension().is_some_and(|ext| ext == "md")));
+        assert!(files
+            .iter()
+            .any(|path| path.extension().is_some_and(|ext| ext == "srt")));
+        assert!(files
+            .iter()
+            .any(|path| path.extension().is_some_and(|ext| ext == "txt")));
         trash_many(&mut st, &engine, &ids).unwrap();
         assert!(st.sessions.is_empty());
         if oats_core::sessions::TRASH_LISTING {

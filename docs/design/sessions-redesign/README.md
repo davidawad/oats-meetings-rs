@@ -13,7 +13,15 @@ The `-narrow` shots are the app's minimum window, 860x560 (1720x1120 at 2x): the
 `ui.sessions_list_width` share (30-60%, default 45%), titles and the filter hint end in an
 ellipsis, and the status chip, size and transcript pane stay on screen.
 
-Regenerate all the after shots in one command:
+Export-folder controls, before and after entering a destination:
+
+| Theme | Before | After |
+|---|---|---|
+| dark | `export-before-dark.png` | `export-after-dark.png` |
+| light | `export-before-light.png` | `export-after-light.png` |
+| gruvbox | `export-before-gruvbox.png` | `export-after-gruvbox.png` |
+
+Regenerate all shots in one command:
 
 ```sh
 ci/render-shots.sh
