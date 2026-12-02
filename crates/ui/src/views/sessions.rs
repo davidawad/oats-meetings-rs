@@ -682,7 +682,7 @@ fn chip(
     kind: Kind,
     cx: &mut Context<MainWindow>,
     f: impl Fn(&mut MainWindow, &mut Window, &mut Context<MainWindow>) + 'static,
-) -> impl IntoElement {
+) -> gpui::Stateful<gpui::Div> {
     let id: SharedString = id.into();
     let sel = id.to_string();
     kit::button(id, label, kind, Size::Sm, true)
@@ -954,17 +954,32 @@ fn session_row(
                 .min_w_0()
                 .items_start()
                 .gap(px(8.))
-                .when(!w.state.sessions_ui.selected.is_empty(), |d| {
-                    d.child(chip(
-                        format!("session-bulk-{}", s.id),
-                        if bulk_sel { "✓" } else { "□" },
-                        if bulk_sel {
-                            Kind::Primary
-                        } else {
-                            Kind::Secondary
-                        },
-                        cx,
-                        move |this, _, cx| {
+                .child({
+                    let control_id = SharedString::from(format!("session-bulk-{}", s.id));
+                    let mark = if bulk_sel { "✓" } else { "" };
+                    let accent = rgb(t.accent);
+                    let ink = rgb(t.accent_ink);
+                    let border = if bulk_sel { t.accent } else { t.line2 };
+                    div()
+                        .id(control_id)
+                        .debug_selector(|| format!("session-bulk-{}", s.id))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(px(20.))
+                        .corners(theme::Radius::Control)
+                        .outline(border)
+                        .bg(if bulk_sel { accent } else { rgb(t.surface) })
+                        .text_color(if bulk_sel { ink } else { rgb(t.dim) })
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .cursor_pointer()
+                        .child(mark)
+                        .when(w.state.sessions_ui.selected.is_empty() && !bulk_sel, |e| {
+                            e.opacity(0.).hover(|e| e.opacity(1.))
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             if this.state.sessions_ui.selected.contains(&bulk_id) {
                                 this.state.sessions_ui.selected.remove(&bulk_id);
                             } else {
@@ -973,8 +988,7 @@ fn session_row(
                             this.state.sessions_ui.selection_anchor = Some(bulk_id.clone());
                             cx.stop_propagation();
                             cx.notify();
-                        },
-                    ))
+                        }))
                 })
                 .child(
                     div()
@@ -1514,7 +1528,7 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
             let color = theme::current().speaker(&speaker);
             let selector = format!("speaker-chip-{speaker}");
             let edit = active_speaker == Some(speaker.as_str()) && editing_speaker;
-            div()
+            let chip = div()
                 .flex()
                 .items_center()
                 .gap(px(3.))
@@ -1525,14 +1539,43 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                 .text_color(rgb(color))
                 .font_family(theme::mono())
                 .text_size(px(12.))
-                .child(if edit {
-                    "✎".to_string()
-                } else {
-                    label.clone()
+                .when(edit, |d| {
+                    d.child(input(
+                        w,
+                        SPEAKER_NAME,
+                        "",
+                        "Speaker name",
+                        w.state
+                            .edit
+                            .as_ref()
+                            .map(|edit| edit.buf.clone())
+                            .unwrap_or_default(),
+                        cx,
+                    ))
+                    .child(chip(
+                        "speaker-rename-global",
+                        if w.state.sessions_ui.speaker_global {
+                            "✓ Rename across all sessions"
+                        } else {
+                            "Rename across all sessions"
+                        },
+                        if w.state.sessions_ui.speaker_global {
+                            Kind::Primary
+                        } else {
+                            Kind::Secondary
+                        },
+                        cx,
+                        |this, _, cx| {
+                            this.state.sessions_ui.speaker_global =
+                                !this.state.sessions_ui.speaker_global;
+                            cx.notify();
+                        },
+                    ))
                 })
                 .when(!edit, |d| {
-                    d.child(
+                    d.child(label.clone()).child(
                         div()
+                            .id(SharedString::from(format!("speaker-edit-{speaker}")))
                             .cursor_pointer()
                             .text_color(rgb(color))
                             .child("✎")
@@ -1540,8 +1583,8 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                                 open_speaker_name(this, &speaker, &label, window, cx)
                             })),
                     )
-                })
-                .debug_selector(|| selector)
+                });
+            chip.debug_selector(|| selector)
         }));
     let editing = w.state.edit.as_ref().map(|e| e.path);
     let full_title = title_of(s);
@@ -1599,59 +1642,6 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
             String::new(),
             cx,
         ));
-    }
-    if editing == Some(SPEAKER_NAME) {
-        let global = w.state.sessions_ui.speaker_global;
-        let speaker_label = active_speaker
-            .and_then(|id| labels.get(id))
-            .cloned()
-            .unwrap_or_default();
-        col = col.child(
-            div().flex().flex_col().gap(px(6.)).child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .text_color(rgb(
-                                theme::current().speaker(active_speaker.unwrap_or("you"))
-                            ))
-                            .child(speaker_label),
-                    )
-                    .child(input(
-                        w,
-                        SPEAKER_NAME,
-                        "",
-                        "New speaker label",
-                        w.state
-                            .edit
-                            .as_ref()
-                            .map(|edit| edit.buf.clone())
-                            .unwrap_or_default(),
-                        cx,
-                    ))
-                    .child(chip(
-                        "speaker-rename-global",
-                        if global {
-                            "✓ Rename across all sessions"
-                        } else {
-                            "Rename across all sessions"
-                        },
-                        if global {
-                            Kind::Primary
-                        } else {
-                            Kind::Secondary
-                        },
-                        cx,
-                        |this, _, cx| {
-                            this.state.sessions_ui.speaker_global =
-                                !this.state.sessions_ui.speaker_global;
-                            cx.notify();
-                        },
-                    )),
-            ),
-        );
     }
     col.into_any_element()
 }
@@ -2320,7 +2310,7 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
-        assert!(cx.debug_bounds("speaker-rename-you").is_some());
+        assert!(cx.debug_bounds("speaker-chip-you").is_some());
         assert!(cx.debug_bounds("session:speaker-name-save").is_some());
         assert!(cx.debug_bounds("speaker-rename-global").is_some());
         view.read_with(cx, |w, _| {
