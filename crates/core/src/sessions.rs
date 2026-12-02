@@ -1143,28 +1143,7 @@ impl Store {
                 .write(dir)?
             } else {
                 let text = export_text(format, &loaded.meta, &sid, &records, tz, speakers)?;
-                let title = loaded
-                    .meta
-                    .get("title")
-                    .and_then(Value::as_str)
-                    .unwrap_or("meeting");
-                let started = loaded
-                    .meta
-                    .get("startedAt")
-                    .and_then(Value::as_str)
-                    .unwrap_or("undated");
-                let stamp = started
-                    .chars()
-                    .filter(|c| c.is_ascii_alphanumeric())
-                    .take(15)
-                    .collect::<String>();
-                let path = dir.join(format!(
-                    "{}-{}-{}.{}",
-                    stamp,
-                    openoats::kebab(title),
-                    sid,
-                    format
-                ));
+                let path = dir.join(format!("{sid}.{format}"));
                 std::fs::write(&path, text).map_err(|e| io(&path, e))?;
                 path
             };
