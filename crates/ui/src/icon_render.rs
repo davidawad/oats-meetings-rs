@@ -491,8 +491,16 @@ mod tests {
         theme.style.icon_shape = IconShape::Squircle;
         theme.style.icon_style = IconStyle::Flat;
         let flat = render_icon(theme);
-        assert!(bigsur.get_pixel(512, 930)[3] > 0);
-        assert!(glass.get_pixel(512, 930)[3] > 0);
+        let bigsur_sample = bigsur.get_pixel(512, 930)[3];
+        let glass_sample = glass.get_pixel(512, 930)[3];
+        assert!(
+            (35..=65).contains(&bigsur_sample),
+            "Big Sur shadow sample {bigsur_sample} should match the prototype's lower shadow"
+        );
+        assert!(
+            (45..=75).contains(&glass_sample),
+            "glass shadow sample {glass_sample} should match the prototype's lower shadow"
+        );
         assert_eq!(flat.get_pixel(512, 930)[3], 0);
     }
 
