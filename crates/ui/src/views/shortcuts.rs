@@ -237,6 +237,18 @@ impl MainWindow {
                 self.state.sessions_ui.speaker_global = false;
                 self.state.begin_edit(sessions::SPEAKER_NAME, &label);
             }
+            "sessions-select-all" if self.state.tab == Tab::Sessions => {
+                self.state.sessions_ui.selected = sessions::visible(&self.state)
+                    .iter()
+                    .map(|row| row.id.clone())
+                    .collect();
+                self.state.sessions_ui.selection_anchor =
+                    self.state.sessions_ui.selected.first().cloned();
+            }
+            "sessions-clear-selection" if self.state.tab == Tab::Sessions => {
+                self.state.sessions_ui.selected.clear();
+                self.state.sessions_ui.selection_anchor = None;
+            }
             "list-page-next" | "list-page-prev" => {
                 if self.state.tab == Tab::Settings {
                     if !settings::step_focus(&mut self.state, id == "list-page-next", true) {

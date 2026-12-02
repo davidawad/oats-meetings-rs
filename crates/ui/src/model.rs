@@ -159,6 +159,16 @@ pub const BINDINGS: &[Binding] = &[
         "Sessions",
     ),
     window(
+        "sessions-select-all",
+        "Select all visible sessions",
+        "Sessions",
+    ),
+    window(
+        "sessions-clear-selection",
+        "Clear bulk selection",
+        "Sessions",
+    ),
+    window(
         "list-page-next",
         "Next page in the current list",
         "Navigation",

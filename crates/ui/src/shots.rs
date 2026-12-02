@@ -210,7 +210,7 @@ pub(crate) fn seed_fixtures(dir: &Path, now: DateTime<Utc>) {
     }
 }
 
-/// Render the Sessions tab with the fixtures under each theme to `<out>/sessions-<theme>.png`.
+/// Render the Sessions tab before and after bulk selection in each theme.
 fn render_sessions(out: &Path) {
     let gruvbox = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../core/tests/fixtures/omarchy/gruvbox/colors.toml");
@@ -279,6 +279,18 @@ fn render_sessions(out: &Path) {
                 .expect("reload renamed session")
         });
         shoot(&mut cx, format!("sessions-{name}-speaker-after.png"));
+        cx.update(|cx| {
+            window
+                .update(cx, |w, _, _| {
+                    w.state.sessions_ui.selected = ["session_design", "session_budget"]
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect();
+                    w.state.sessions_ui.selection_anchor = Some("session_design".into());
+                })
+                .expect("set bulk selection")
+        });
+        shoot(&mut cx, format!("sessions-{name}-selected.png"));
         if name == "dark" {
             // Scrolled into Yesterday: its heading stays pinned over the list.
             cx.update(|cx| {

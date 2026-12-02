@@ -481,6 +481,9 @@ impl State {
                     .collect();
                 rows.sort_by(|a, b| b.started_at.cmp(&a.started_at).then(a.id.cmp(&b.id)));
                 self.sessions = rows;
+                self.sessions_ui
+                    .selected
+                    .retain(|id| self.sessions.iter().any(|session| &session.id == id));
                 self.sessions_ui.zone = Some(crate::views::calendar::display_zone(engine));
             }
             Err(e) => self.status = e.to_string(),

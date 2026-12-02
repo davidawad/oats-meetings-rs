@@ -2643,6 +2643,14 @@
               "x-reload": "live",
               "x-ui": true
             },
+            "sessions-clear-selection": {
+              "default": "mod-shift-d",
+              "description": "Clear the bulk selection in Sessions. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
             "sessions-next": {
               "default": "j, down",
               "description": "Select the next item in Sessions, Templates, Calendar, Models or an open Settings dropdown. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
@@ -2670,6 +2678,14 @@
             "sessions-rename-speaker": {
               "default": "mod-alt-r",
               "description": "Rename the first speaker in the selected session. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+              "type": "string",
+              "x-kind": "keys",
+              "x-reload": "live",
+              "x-ui": true
+            },
+            "sessions-select-all": {
+              "default": "mod-shift-a",
+              "description": "Select every visible session for bulk actions. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
               "type": "string",
               "x-kind": "keys",
               "x-reload": "live",

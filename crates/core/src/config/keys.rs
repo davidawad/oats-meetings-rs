@@ -966,6 +966,22 @@ pub const KEYS: &[Key] = &[
         reload: Reload::Live,
     },
     Key {
+        path: "ui.keys.sessions-select-all",
+        kind: Kind::Keys,
+        default: Def::S("mod-shift-a"),
+        doc: "Select every visible session for bulk actions. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
+        path: "ui.keys.sessions-clear-selection",
+        kind: Kind::Keys,
+        default: Def::S("mod-shift-d"),
+        doc: "Clear the bulk selection in Sessions. Comma-separated keystrokes, empty for none; mod is cmd on macOS and ctrl elsewhere.",
+        ui: true,
+        reload: Reload::Live,
+    },
+    Key {
         path: "ui.keys.session-playback-toggle",
         kind: Kind::Keys,
         default: Def::S("space"),

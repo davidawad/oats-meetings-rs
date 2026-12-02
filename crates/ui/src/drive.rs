@@ -73,6 +73,11 @@ pub const OPS: &[(&str, &str, &str)] = &[
         "type into the search box (empty clears it)",
     ),
     ("sessions.select", "session", "click a session in the list"),
+    ("sessions.selection", "sessions", "set the bulk selection to session ids"),
+    ("sessions.tag-selected", "tag", "add comma-separated tags to every selected session"),
+    ("sessions.trash-selected", "", "move every selected session to trash; undo with sessions.undo-trash"),
+    ("sessions.export-selected", "", "export every selected session to sessions.export_dir"),
+    ("sessions.undo-trash", "", "restore sessions moved by the last bulk trash action"),
     ("sessions.rename", "name", "rename the selected session"),
     (
         "sessions.tag",
@@ -353,6 +358,46 @@ impl MainWindow {
                 self.state.cancel_edit();
                 self.state.sessions_ui.confirm = None;
                 self.state.select(&self.engine, &id);
+            }
+            "sessions.selection" => {
+                let ids = args["sessions"].as_array().ok_or_else(|| {
+                    bad("sessions.selection needs args.sessions (an array of ids)")
+                })?;
+                self.state.sessions_ui.selected = ids
+                    .iter()
+                    .map(|id| {
+                        id.as_str()
+                            .map(str::to_string)
+                            .ok_or_else(|| bad("sessions.selection ids must be strings"))
+                    })
+                    .collect::<Result<_>>()?;
+                self.state.sessions_ui.selection_anchor =
+                    self.state.sessions_ui.selected.first().cloned();
+            }
+            "sessions.tag-selected" => {
+                let ids: Vec<String> = self.state.sessions_ui.selected.iter().cloned().collect();
+                if ids.is_empty() {
+                    return Err(bad("sessions.tag-selected: select sessions first"));
+                }
+                sessions::tag_many(&mut self.state, &self.engine, &ids, need(args, op, "tag")?)
+                    .map_err(bad)?;
+            }
+            "sessions.trash-selected" => {
+                let ids: Vec<String> = self.state.sessions_ui.selected.iter().cloned().collect();
+                if ids.is_empty() {
+                    return Err(bad("sessions.trash-selected: select sessions first"));
+                }
+                sessions::trash_many(&mut self.state, &self.engine, &ids).map_err(bad)?;
+            }
+            "sessions.export-selected" => {
+                let ids: Vec<String> = self.state.sessions_ui.selected.iter().cloned().collect();
+                if ids.is_empty() {
+                    return Err(bad("sessions.export-selected: select sessions first"));
+                }
+                sessions::export_many(&self.engine, &ids).map_err(bad)?;
+            }
+            "sessions.undo-trash" => {
+                sessions::undo_trash(&mut self.state, &self.engine).map_err(bad)?
             }
             "sessions.rename" | "sessions.tag" => {
                 if selected().is_none() {
@@ -809,6 +854,8 @@ impl MainWindow {
                 "transcript": lines(&st.transcript, &transcript_labels),
                 "speakers": transcript_labels,
                 "confirm_delete": st.sessions_ui.confirm,
+                "selection": st.sessions_ui.selected,
+                "undo_trash": st.sessions_ui.undo_trash,
                 "delete_label": sessions::delete_label(self.engine.snapshot().config.sessions.delete_mode),
                 "transcribing": st.sessions_ui.transcribing,
             }),

@@ -31,6 +31,7 @@ pub(crate) const RENAME: &str = "session:rename";
 pub(crate) const SPEAKER_NAME: &str = "session:speaker-name";
 pub(crate) const TAG: &str = "session:tag";
 pub(crate) const SEARCH: &str = "session:search";
+pub(crate) const BULK_TAG: &str = "session:bulk-tag";
 
 /// Sessions-tab state the rest of the window does not need.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -55,6 +56,12 @@ pub struct Ui {
     pub speaker_id: Option<String>,
     /// Rename this speaker in every session containing the selected stable id.
     pub speaker_global: bool,
+    /// Rows selected for bulk actions, independent of the session open in the preview.
+    pub selected: BTreeSet<String>,
+    /// The last row used as the start of a shift-click range.
+    pub selection_anchor: Option<String>,
+    /// Sessions moved to the app trash by the last bulk action, for Undo.
+    pub undo_trash: Vec<String>,
 }
 
 struct SplitHandle;
@@ -345,6 +352,22 @@ pub fn commit(st: &mut State, engine: &Engine) {
         }
         return;
     }
+    if e.path == BULK_TAG {
+        let ids: Vec<String> = st.sessions_ui.selected.iter().cloned().collect();
+        match tag_many(st, engine, &ids, &buf) {
+            Ok(()) => {
+                st.edit = None;
+                st.status = format!("Tagged {} sessions", ids.len());
+            }
+            Err(error) => {
+                st.edit = Some(Edit {
+                    error: Some(error),
+                    ..e
+                })
+            }
+        }
+        return;
+    }
     let Some(id) = st.selected.clone() else {
         st.edit = None;
         return;
@@ -428,6 +451,104 @@ pub fn untag(st: &mut State, engine: &Engine, id: &str, tag: &str) {
         "session-tag",
         json!({"session": id, "tag": tag, "remove": true}),
     );
+}
+
+/// Select or extend a Sessions row selection using the click modifiers.
+pub fn select_row(st: &mut State, id: &str, shift: bool, toggle: bool) {
+    let rows = visible(st);
+    if shift {
+        let Some(anchor) = st.sessions_ui.selection_anchor.as_deref() else {
+            st.sessions_ui.selected.insert(id.to_string());
+            st.sessions_ui.selection_anchor = Some(id.to_string());
+            return;
+        };
+        let anchor_at = rows.iter().position(|row| row.id == anchor);
+        let target_at = rows.iter().position(|row| row.id == id);
+        if let (Some(anchor_at), Some(target_at)) = (anchor_at, target_at) {
+            let (start, end) = if anchor_at <= target_at {
+                (anchor_at, target_at)
+            } else {
+                (target_at, anchor_at)
+            };
+            let range: Vec<String> = rows[start..=end].iter().map(|row| row.id.clone()).collect();
+            st.sessions_ui.selected.clear();
+            st.sessions_ui.selected.extend(range);
+        }
+    } else if toggle {
+        if !st.sessions_ui.selected.remove(id) {
+            st.sessions_ui.selected.insert(id.to_string());
+        }
+        st.sessions_ui.selection_anchor = Some(id.to_string());
+    } else {
+        st.sessions_ui.selected.clear();
+        st.sessions_ui.selected.insert(id.to_string());
+        st.sessions_ui.selection_anchor = Some(id.to_string());
+    }
+}
+
+/// Apply comma-separated tags to every selected session.
+pub fn tag_many(st: &mut State, engine: &Engine, ids: &[String], tags: &str) -> Result<(), String> {
+    for id in ids {
+        for tag in tags.split(',').map(str::trim).filter(|tag| !tag.is_empty()) {
+            if let Err(error) =
+                model::dispatch(engine, "session-tag", json!({"session": id, "tag": tag}))
+            {
+                st.refresh(engine);
+                return Err(error.to_string());
+            }
+        }
+    }
+    st.refresh(engine);
+    Ok(())
+}
+
+/// Move each selected session to trash and remember successful moves for Undo.
+pub fn trash_many(st: &mut State, engine: &Engine, ids: &[String]) -> Result<(), String> {
+    st.sessions_ui.undo_trash.clear();
+    let can_undo = engine.snapshot().config.sessions.delete_mode == DeleteMode::Trash
+        && oats_core::sessions::TRASH_LISTING;
+    for id in ids {
+        if let Err(error) = model::dispatch(
+            engine,
+            "session-delete",
+            json!({"session": id, "confirm": true}),
+        ) {
+            st.sessions_ui.selected.remove(id);
+            st.refresh(engine);
+            return Err(error.to_string());
+        }
+        if can_undo {
+            st.sessions_ui.undo_trash.push(id.clone());
+        }
+    }
+    st.sessions_ui.selected.clear();
+    st.sessions_ui.selection_anchor = None;
+    st.refresh(engine);
+    Ok(())
+}
+
+/// Restore the sessions moved by the most recent bulk trash action.
+pub fn undo_trash(st: &mut State, engine: &Engine) -> Result<(), String> {
+    let ids = st.sessions_ui.undo_trash.clone();
+    for (index, id) in ids.iter().enumerate() {
+        if let Err(error) = model::dispatch(engine, "trash-restore", json!({"session": id})) {
+            st.sessions_ui.undo_trash = ids[index..].to_vec();
+            st.refresh(engine);
+            return Err(error.to_string());
+        }
+    }
+    st.sessions_ui.undo_trash.clear();
+    st.refresh(engine);
+    Ok(())
+}
+
+/// Export every selected session using the configured export directory.
+pub fn export_many(engine: &Engine, ids: &[String]) -> Result<(), String> {
+    for id in ids {
+        model::dispatch(engine, "session-export", json!({"session": id}))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 /// The Delete button. With `sessions.confirm_delete` on, the first press arms it and the second
@@ -756,35 +877,66 @@ fn session_row(
         format!("session-title-{}", s.id),
         format!("session-{}", s.id),
     );
-    kit::row(row_sel.clone(), sel)
+    let id = s.id.clone();
+    let bulk_id = id.clone();
+    let bulk_sel = w.state.sessions_ui.selected.contains(&s.id);
+    kit::row(row_sel.clone(), sel || bulk_sel)
         .debug_selector(|| row_sel)
         .py(theme::row_pad(&t))
         .child(
             div()
                 .flex()
-                .flex_col()
                 .flex_1()
                 .min_w_0()
-                .gap(px(2.))
+                .items_start()
+                .gap(px(8.))
+                .child(chip(
+                    format!("session-bulk-{}", s.id),
+                    if bulk_sel { "✓" } else { "x" },
+                    if bulk_sel {
+                        Kind::Primary
+                    } else {
+                        Kind::Secondary
+                    },
+                    cx,
+                    move |this, _, cx| {
+                        if this.state.sessions_ui.selected.contains(&bulk_id) {
+                            this.state.sessions_ui.selected.remove(&bulk_id);
+                        } else {
+                            this.state.sessions_ui.selected.insert(bulk_id.clone());
+                        }
+                        this.state.sessions_ui.selection_anchor = Some(bulk_id.clone());
+                        cx.stop_propagation();
+                        cx.notify();
+                    },
+                ))
                 .child(
-                    div().flex().min_h(px(22.)).min_w_0().child(
-                        clipped(title_of(s))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(t.text))
-                            .debug_selector(|| title_sel),
-                    ),
-                )
-                .when(!s.tags.is_empty(), |d| {
-                    d.child(div().flex().flex_wrap().gap(px(4.)).min_w_0().children(
-                        s.tags.iter().map(|tag| {
-                            let hit = words
-                                .iter()
-                                .any(|w| !w.is_empty() && tag.to_lowercase().contains(w));
-                            kit::tag(tag.clone(), hit)
-                        }),
-                    ))
-                })
-                .child(meta),
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(
+                            div().flex().min_h(px(22.)).min_w_0().child(
+                                clipped(title_of(s))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .debug_selector(|| title_sel),
+                            ),
+                        )
+                        .when(!s.tags.is_empty(), |d| {
+                            d.child(div().flex().flex_wrap().gap(px(4.)).min_w_0().children(
+                                s.tags.iter().map(|tag| {
+                                    let hit = words
+                                        .iter()
+                                        .any(|w| !w.is_empty() && tag.to_lowercase().contains(w));
+                                    kit::tag(tag.clone(), hit)
+                                }),
+                            ))
+                        })
+                        .child(meta),
+                ),
         )
         .child(
             div()
@@ -800,7 +952,16 @@ fn session_row(
                         .text_color(rgb(t.faint)),
                 ),
         )
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
+            let modifiers = event.modifiers();
+            let multi = modifiers.platform || modifiers.control;
+            if modifiers.shift || multi {
+                select_row(&mut this.state, &id, modifiers.shift, multi);
+                cx.notify();
+                return;
+            }
+            this.state.sessions_ui.selected.clear();
+            this.state.sessions_ui.selection_anchor = None;
             if this
                 .state
                 .edit
@@ -826,6 +987,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
     let t = theme::current();
     let q = query(&w.state).to_string();
     let rows = visible(&w.state);
+    let selected: Vec<String> = w.state.sessions_ui.selected.iter().cloned().collect();
     let mut search = div().flex().flex_col().gap(px(6.)).flex_none().child(input(
         w,
         SEARCH,
@@ -917,7 +1079,7 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                 .outline_b(t.line)
                 .debug_selector(|| "sessions-sticky-day".into())
         });
-    div()
+    let mut list = div()
         .flex()
         .flex_col()
         .gap(px(8.))
@@ -930,17 +1092,135 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
         ))
         .flex_shrink_1()
         .min_h_0()
-        .child(search)
-        .child(
+        .child(search);
+    if !selected.is_empty() {
+        let ids_for_trash = selected.clone();
+        let ids_for_export = selected.clone();
+        let label = delete_label(w.engine.snapshot().config.sessions.delete_mode);
+        list = list.child(
             div()
                 .flex()
-                .flex_col()
-                .flex_1()
-                .min_h_0()
-                .children(pinned)
-                .child(items),
-        )
-        .into_any_element()
+                .flex_wrap()
+                .items_center()
+                .gap(px(6.))
+                .text_size(theme::meta_size(&t))
+                .text_color(rgb(t.dim))
+                .child(format!("{} selected", selected.len()))
+                .child(chip(
+                    "sessions-select-all",
+                    "Select all",
+                    Kind::Secondary,
+                    cx,
+                    |this, _, cx| {
+                        this.state.sessions_ui.selected = visible(&this.state)
+                            .iter()
+                            .map(|row| row.id.clone())
+                            .collect();
+                        cx.notify();
+                    },
+                ))
+                .child(chip(
+                    "sessions-bulk-tag",
+                    "Tag",
+                    Kind::Secondary,
+                    cx,
+                    move |this, window, cx| open(this, BULK_TAG, "", window, cx),
+                ))
+                .child(chip(
+                    "sessions-bulk-trash",
+                    label,
+                    Kind::Danger,
+                    cx,
+                    move |this, _, cx| {
+                        match trash_many(&mut this.state, &this.engine, &ids_for_trash) {
+                            Ok(()) => {
+                                this.state.status =
+                                    format!("Moved {} sessions to trash", ids_for_trash.len())
+                            }
+                            Err(error) => this.state.status = error,
+                        }
+                        cx.notify();
+                    },
+                ))
+                .child(chip(
+                    "sessions-bulk-export",
+                    "Export",
+                    Kind::Primary,
+                    cx,
+                    move |this, _, cx| {
+                        this.state.status = match export_many(&this.engine, &ids_for_export) {
+                            Ok(()) => format!("Exported {} sessions", ids_for_export.len()),
+                            Err(error) => error,
+                        };
+                        cx.notify();
+                    },
+                ))
+                .child(chip(
+                    "sessions-bulk-clear",
+                    "Clear",
+                    Kind::Secondary,
+                    cx,
+                    |this, _, cx| {
+                        this.state.sessions_ui.selected.clear();
+                        this.state.sessions_ui.selection_anchor = None;
+                        cx.notify();
+                    },
+                )),
+        );
+    } else if !w.state.sessions_ui.undo_trash.is_empty() {
+        list = list.child(chip(
+            "sessions-undo-trash",
+            "Undo trash",
+            Kind::Secondary,
+            cx,
+            |this, _, cx| {
+                match undo_trash(&mut this.state, &this.engine) {
+                    Ok(()) => this.state.status = "Restored trashed sessions".into(),
+                    Err(error) => this.state.status = error,
+                }
+                cx.notify();
+            },
+        ));
+    }
+    if !selected.is_empty() && !w.state.sessions_ui.undo_trash.is_empty() {
+        list = list.child(chip(
+            "sessions-undo-trash",
+            "Undo trash",
+            Kind::Secondary,
+            cx,
+            |this, _, cx| {
+                match undo_trash(&mut this.state, &this.engine) {
+                    Ok(()) => this.state.status = "Restored trashed sessions".into(),
+                    Err(error) => this.state.status = error,
+                }
+                cx.notify();
+            },
+        ));
+    }
+    if w.state
+        .edit
+        .as_ref()
+        .is_some_and(|edit| edit.path == BULK_TAG)
+    {
+        list = list.child(input(
+            w,
+            BULK_TAG,
+            "",
+            "tag (comma-separated for several)",
+            String::new(),
+            cx,
+        ));
+    }
+    list.child(
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .children(pinned)
+            .child(items),
+    )
+    .into_any_element()
 }
 
 /// The delete button's label. Where the app cannot list the OS trash (macOS: no Trash tab) it
@@ -1447,7 +1727,7 @@ mod tests {
         std::fs::write(d.join("session.json"), meta.to_string()).unwrap();
         std::fs::write(
             d.join("transcript.final.jsonl"),
-            "{\"speaker\":\"you\",\"text\":\"hi\"}\n",
+            "{\"speaker\":\"you\",\"text\":\"hi\",\"timestamp\":\"2026-10-27T10:00:00Z\"}\n",
         )
         .unwrap();
     }
@@ -1467,6 +1747,80 @@ mod tests {
         DateTime::parse_from_rfc3339(rfc3339)
             .unwrap()
             .with_timezone(&Utc)
+    }
+
+    #[test]
+    fn bulk_selection_supports_toggle_and_shift_ranges_in_visible_order() {
+        let mut st = State::default();
+        st.sessions = ["a", "b", "c", "d"]
+            .into_iter()
+            .map(|id| SessionRow {
+                id: id.into(),
+                ..Default::default()
+            })
+            .collect();
+        select_row(&mut st, "b", false, false);
+        select_row(&mut st, "d", true, false);
+        assert_eq!(
+            st.sessions_ui.selected,
+            ["b", "c", "d"].into_iter().map(str::to_string).collect()
+        );
+        select_row(&mut st, "c", false, true);
+        assert_eq!(
+            st.sessions_ui.selected,
+            ["b", "d"].into_iter().map(str::to_string).collect()
+        );
+    }
+
+    #[test]
+    fn bulk_tag_export_trash_and_undo_use_engine_actions() {
+        use std::collections::BTreeMap;
+
+        let root = tempfile::tempdir_in(std::env::var_os("HOME").expect("home directory"))
+            .expect("test data on the trash filesystem");
+        let export = root.path().join("exports");
+        let config = root.path().join("config.toml");
+        let flat: BTreeMap<String, serde_json::Value> = [
+            ("sessions.delete_mode".into(), json!("trash")),
+            (
+                "sessions.export_dir".into(),
+                json!(export.to_string_lossy()),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let nested = oats_core::config::resolve::nest(&flat);
+        let config_value: toml::Value = serde_json::from_value(nested).unwrap();
+        std::fs::write(&config, toml::to_string(&config_value).unwrap()).unwrap();
+        let engine =
+            oats_core::control::engine::Engine::new(oats_core::control::engine::EngineOpts {
+                user_config: config,
+                pack: None,
+                os: "linux".into(),
+                arch: "x86_64".into(),
+                machine: "default".into(),
+                sessions_dir: root.path().join("sessions"),
+                secrets: None,
+            })
+            .unwrap();
+        engine.set_audio_factory(testutil::fake_audio());
+        seed(root.path(), "a", "Standup", &[]);
+        seed(root.path(), "b", "Retro", &[]);
+        let mut st = State::default();
+        st.refresh(&engine);
+        let ids = vec!["a".to_string(), "b".to_string()];
+        tag_many(&mut st, &engine, &ids, "work, team").unwrap();
+        assert!(st.sessions.iter().all(|row| row.tags == ["work", "team"]));
+        export_many(&engine, &ids).unwrap();
+        assert!(std::fs::read_dir(&export).unwrap().next().is_some());
+        trash_many(&mut st, &engine, &ids).unwrap();
+        assert!(st.sessions.is_empty());
+        if oats_core::sessions::TRASH_LISTING {
+            undo_trash(&mut st, &engine).unwrap();
+            assert_eq!(st.sessions.len(), 2);
+        } else {
+            assert!(st.sessions_ui.undo_trash.is_empty());
+        }
     }
 
     #[test]
