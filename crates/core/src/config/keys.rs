@@ -583,9 +583,9 @@ pub const KEYS: &[Key] = &[
     },
     Key {
         path: "ui.sessions_list_width",
-        kind: Kind::Int { min: 35, max: 65 },
-        default: Def::I(48),
-        doc: "Percent of the Sessions content width used by the session list; drag the divider to adjust it.",
+        kind: Kind::Int { min: 30, max: 60 },
+        default: Def::I(45),
+        doc: "Percent of the Sessions content width used by the session list (30-60); drag the divider to adjust it. The transcript pane keeps the rest.",
         ui: true,
         reload: Reload::Live,
     },

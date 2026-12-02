@@ -2924,10 +2924,10 @@
           "x-ui": true
         },
         "sessions_list_width": {
-          "default": 48,
-          "description": "Percent of the Sessions content width used by the session list; drag the divider to adjust it.",
-          "maximum": 65,
-          "minimum": 35,
+          "default": 45,
+          "description": "Percent of the Sessions content width used by the session list (30-60); drag the divider to adjust it. The transcript pane keeps the rest.",
+          "maximum": 60,
+          "minimum": 30,
           "type": "integer",
           "x-reload": "live",
           "x-ui": true

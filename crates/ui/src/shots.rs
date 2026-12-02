@@ -210,8 +210,18 @@ pub(crate) fn seed_fixtures(dir: &Path, now: DateTime<Utc>) {
     }
 }
 
-/// Render the Sessions tab before and after bulk selection in each theme.
+/// Render the Sessions tab before and after bulk selection in each theme to
+/// `<out>/sessions-<theme>*.png`, and at the minimum window size to
+/// `<out>/sessions-<theme>-narrow.png`.
 fn render_sessions(out: &Path) {
+    // Logical px; the shots are 2x. `-narrow` is the app's minimum window size (`host.rs`), the
+    // narrowest a user can make it.
+    for (suffix, width, height) in [("", 1100., 720.), ("-narrow", 860., 560.)] {
+        render_sessions_at(out, suffix, width, height);
+    }
+}
+
+fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
     let gruvbox = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../core/tests/fixtures/omarchy/gruvbox/colors.toml");
     let themes: [(&str, Vec<(&str, Value)>); 3] = [
@@ -238,7 +248,7 @@ fn render_sessions(out: &Path) {
         );
         cx.update(|cx| crate::theme::load_fonts(cx));
         let window = cx
-            .open_window(size(px(1100.), px(720.)), |_, cx| {
+            .open_window(size(px(width), px(height)), |_, cx| {
                 cx.new(|_| {
                     let mut w = MainWindow::new(Arc::clone(&engine));
                     w.state.tab = Tab::Sessions;
@@ -260,7 +270,10 @@ fn render_sessions(out: &Path) {
             image.save(&path).expect("save png");
             println!("rendered {}", path.display());
         };
-        shoot(&mut cx, format!("sessions-{name}.png"));
+        shoot(&mut cx, format!("sessions-{name}{suffix}.png"));
+        if !suffix.is_empty() {
+            continue;
+        }
         // Before and after a speaker rename in each theme: the transcript labels, speaker chip
         // and row filter source all update from the session's `speakerNames` mapping.
         shoot(&mut cx, format!("sessions-{name}-speaker-before.png"));

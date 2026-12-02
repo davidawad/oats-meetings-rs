@@ -5,11 +5,15 @@ Renders of the Sessions tab over the eight fixture sessions in `crates/ui/src/sh
 
 | Theme | Before | After |
 |---|---|---|
-| dark | `before-dark.png` | `after-dark.png`, `after-dark-scrolled.png` (pinned day heading) |
-| light | `before-light.png` | `after-light.png` |
-| gruvbox, `ui.theme = "omarchy"`, `ui.style.preset = "omarchy"` | `before-gruvbox-omarchy.png` | `after-gruvbox-omarchy.png` |
+| dark | `before-dark.png` | `after-dark.png`, `after-dark-scrolled.png` (pinned day heading), `after-dark-narrow.png` |
+| light | `before-light.png` | `after-light.png`, `after-light-narrow.png` |
+| gruvbox, `ui.theme = "omarchy"`, `ui.style.preset = "omarchy"` | `before-gruvbox-omarchy.png` | `after-gruvbox-omarchy.png`, `after-gruvbox-omarchy-narrow.png` |
 
-Regenerate all four after shots in one command:
+The `-narrow` shots are the app's minimum window, 860x560 (1720x1120 at 2x): the list keeps its
+`ui.sessions_list_width` share (30-60%, default 45%), titles and the filter hint end in an
+ellipsis, and the status chip, size and transcript pane stay on screen.
+
+Regenerate all the after shots in one command:
 
 ```sh
 ci/render-shots.sh

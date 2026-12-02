@@ -678,8 +678,8 @@ fn input(
     let editing = w.state.edit.as_ref().filter(|e| e.path == path);
     let (text, colour) = match editing {
         Some(e) => (edit_text(e).into_any_element(), t.text),
-        None if shown.is_empty() => (hint.to_string().into_any_element(), t.faint),
-        None => (shown.to_string().into_any_element(), t.text),
+        None if shown.is_empty() => (clipped(hint.to_string()).into_any_element(), t.faint),
+        None => (clipped(shown.to_string()).into_any_element(), t.text),
     };
     let mut field = kit::field(format!("input-{path}"), editing.is_some())
         .flex_1()
@@ -692,6 +692,7 @@ fn input(
         .flex()
         .gap(px(6.))
         .items_center()
+        .min_w_0()
         .child(field.child(text));
     // The search filters as it is typed: its only affordance is the clear chip beside it.
     if editing.is_some() && path != SEARCH {
@@ -717,7 +718,13 @@ fn input(
                 },
             ));
     }
-    let mut col = div().flex().flex_col().gap(px(4.)).flex_none().child(row);
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .gap(px(4.))
+        .flex_none()
+        .min_w_0()
+        .child(row);
     if let Some(err) = editing.and_then(|e| e.error.clone()) {
         col = col.child(div().text_size(px(12.)).text_color(rgb(t.err)).child(err));
     }
@@ -820,6 +827,19 @@ fn clipped(text: impl Into<SharedString>) -> gpui::Div {
         .text_ellipsis()
         .whitespace_nowrap()
         .child(text.into())
+}
+
+/// Clamp a list width percent to `ui.sessions_list_width`'s range, so a drag (or a hand-edited
+/// value) can neither squeeze the list nor push the transcript pane off screen.
+pub(crate) fn list_width(percent: u32) -> u32 {
+    match oats_core::config::keys::find("ui.sessions_list_width").map(|k| &k.kind) {
+        Some(oats_core::config::keys::Kind::Int { min, max }) => {
+            let lo = u32::try_from(*min).unwrap_or(0);
+            let hi = u32::try_from(*max).unwrap_or(u32::MAX);
+            percent.clamp(lo, hi)
+        }
+        _ => percent,
+    }
 }
 
 /// The status chip: quiet when recorded, warn while transcribing, err when it failed.
@@ -1078,18 +1098,22 @@ fn list(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                 .outline_b(t.line)
                 .debug_selector(|| "sessions-sticky-day".into())
         });
+    let percent = list_width(
+        w.state
+            .sessions_ui
+            .list_width
+            .unwrap_or(w.engine.snapshot().config.ui.sessions_list_width),
+    );
+    // A fixed share of the split: never grown by a long title or the filter hint (min_w_0 and
+    // overflow_hidden), so the transcript pane always keeps the rest.
     let mut list = div()
         .flex()
         .flex_col()
         .gap(px(8.))
-        .flex_basis(DefiniteLength::Fraction(
-            w.state
-                .sessions_ui
-                .list_width
-                .unwrap_or(w.engine.snapshot().config.ui.sessions_list_width) as f32
-                / 100.,
-        ))
-        .flex_shrink_1()
+        .w(DefiniteLength::Fraction(percent as f32 / 100.))
+        .flex_none()
+        .min_w_0()
+        .overflow_hidden()
         .min_h_0()
         .child(search);
     if !selected.is_empty() {
@@ -1354,16 +1378,6 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
         }));
     let editing = w.state.edit.as_ref().map(|e| e.path);
     let full_title = title_of(s);
-    let title_preview = full_title
-        .chars()
-        .enumerate()
-        .filter_map(|(index, ch)| (index < 78).then_some(ch))
-        .collect::<String>();
-    let title_preview = if full_title.chars().count() > 78 {
-        format!("{title_preview}…")
-    } else {
-        title_preview
-    };
     let mut col = div()
         .flex()
         .flex_col()
@@ -1381,12 +1395,13 @@ fn manage(w: &MainWindow, s: &SessionRow, cx: &mut Context<MainWindow>) -> AnyEl
                             let title = full_title.clone();
                             move |_, cx| cx.new(|_| TitleTooltip(title.clone())).into()
                         })
-                        .max_h(px(44.))
+                        .min_w_0()
                         .overflow_hidden()
-                        .whitespace_normal()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
                         .text_size(px(18.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(title_preview),
+                        .child(full_title),
                 )
                 .child(
                     kit::mono(format!("{}  ·  {}", s.id, s.started_at))
@@ -1487,7 +1502,14 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
             .on_click(cx.listener(|this, _, _, cx| this.switch_tab(Tab::Trash, cx))),
         );
     }
-    let mut detail = div().flex().flex_col().gap(px(12.)).flex_1().min_w_0();
+    let mut detail = div()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .overflow_hidden();
     if let Some(s) = &selected {
         detail = detail.child(manage(w, s, cx));
         let player = w.session_player.as_ref().filter(|p| p.session == s.id);
@@ -1641,7 +1663,7 @@ pub fn render(w: &MainWindow, cx: &mut Context<MainWindow>) -> AnyElement {
                 if width > px(0.) {
                     let position = event.event.position.x - event.bounds.left();
                     let percent = ((position / width) * 100.).round() as u32;
-                    this.state.sessions_ui.list_width = Some(percent.clamp(35, 65));
+                    this.state.sessions_ui.list_width = Some(list_width(percent));
                     cx.notify();
                 }
             },

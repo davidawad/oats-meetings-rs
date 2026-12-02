@@ -342,7 +342,7 @@
     "omarchy_colors": "",
     "quit_timeout": "5s",
     "record_controls": true,
-    "sessions_list_width": 48,
+    "sessions_list_width": 45,
     "show_elapsed": true,
     "speaker_width": 96,
     "start_hidden": false,

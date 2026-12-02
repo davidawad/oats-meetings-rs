@@ -755,8 +755,8 @@ fn omarchy_name(colors: &Path, env: &dyn Fn(&str) -> Option<String>) -> String {
 }
 
 /// Map an Omarchy `colors.toml` onto a theme definition (docs/themes.md has the table). Named
-/// keys (`background`, `red`, `bright_red`, ...) win; the terminal palette (`color0`..`color15`,
-/// `selection_background`) fills in for themes that only have that. Tokens Omarchy has no word
+/// keys (`background`, `red`, `bright_red`, ...) win; the terminal palette (`color0`..`color15`)
+/// fills in for themes that only have that. Tokens Omarchy has no word
 /// for are mixed from the background and foreground.
 pub fn from_omarchy(text: &str) -> Result<Def, String> {
     let tv: toml::Value = toml::from_str(text).map_err(|e| e.to_string())?;
@@ -807,10 +807,9 @@ pub fn from_omarchy(text: &str) -> Result<Def, String> {
     );
     put("accent", accent);
     put("accent_ink", bg);
-    put(
-        "accent_soft",
-        get(&["selection", "selection_background"]).map_or(mix(bg, accent, 25), |s| mix(bg, s, 40)),
-    );
+    // A quiet tint of the accent, not Omarchy's `selection`: that is a saturated text-selection
+    // colour, and as a row fill it drowns the row's text and the accent bar beside it.
+    put("accent_soft", mix(bg, accent, 18));
     put("rec", red);
     put("rec_soft", mix(bg, red, 18));
     put("rec_line", mix(bg, red, 50));
@@ -1306,6 +1305,10 @@ mod tests {
         assert_eq!(t.faint, 0x928374);
         assert_eq!(t.accent, 0x7DAEA3);
         assert_eq!(t.accent_ink, 0x282828);
+        assert_eq!(
+            t.accent_soft, 0x37403E,
+            "a soft accent tint, not the saturated `selection` orange"
+        );
         assert_eq!(t.rec, 0xEA6962);
         assert_eq!(t.err, 0xEF7D77);
         assert_eq!(t.ok, 0xA9B665);

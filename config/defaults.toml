@@ -514,8 +514,8 @@ omarchy_colors = ""
 quit_timeout = "5s"
 # Show the record strip (state, clock, level meters, Start, Pause / Resume and Stop) on the Live tab.
 record_controls = true
-# Percent of the Sessions content width used by the session list; drag the divider to adjust it.
-sessions_list_width = 48
+# Percent of the Sessions content width used by the session list (30-60); drag the divider to adjust it. The transcript pane keeps the rest.
+sessions_list_width = 45
 # Show the elapsed recording time (the record strip clock and the recording badge).
 show_elapsed = true
 # Width in pixels of the speaker column in transcript views.

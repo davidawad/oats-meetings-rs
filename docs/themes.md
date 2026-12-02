@@ -172,7 +172,7 @@ Named keys win; themes that only carry the terminal palette (`color0`..`color15`
 | `faint` | `muted`, else `color8`, else mix(fg, bg, 50%) |
 | `accent` | `accent`, else `blue` / `color4` |
 | `accent_ink` | `background` |
-| `accent_soft` | mix(bg, `selection` / `selection_background`, 40%), else mix(bg, accent, 25%) |
+| `accent_soft` | mix(bg, accent, 18%); `selection` is ignored (too loud as a row fill) |
 | `rec`, `rec_soft`, `rec_line` | `red` / `color1`; mix(bg, red, 18%); mix(bg, red, 50%) |
 | `on_rec` | `bright_foreground`, else white |
 | `err` | `bright_red` / `color9`, else red |

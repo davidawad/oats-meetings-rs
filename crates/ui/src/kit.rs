@@ -247,8 +247,13 @@ pub fn banner(error: bool, lead: impl Into<SharedString>, rest: impl Into<Shared
                 .flex()
                 .flex_wrap()
                 .gap(px(5.))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(lead.into()))
-                .child(div().child(rest.into())),
+                .child(
+                    div()
+                        .min_w_0()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(lead.into()),
+                )
+                .child(div().min_w_0().child(rest.into())),
         )
 }
 
