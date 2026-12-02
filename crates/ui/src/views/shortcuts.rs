@@ -1145,6 +1145,35 @@ mod tests {
     }
 
     #[test]
+    fn sessions_bulk_selection_has_select_all_and_clear_keyboard_bindings() {
+        let (engine, dir) = testutil::engine(&[]);
+        seed(dir.path(), &["a", "b", "c"]);
+        let mut cx = TestAppContext::single();
+        let (view, cx) = window(&engine, &mut cx);
+        view.update(cx, |v, cx| {
+            v.state.refresh(&v.engine);
+            v.switch_tab(Tab::Sessions, cx);
+        });
+        let visible_ids: Vec<String> = view.read_with(cx, |v, _| {
+            sessions::visible(&v.state)
+                .iter()
+                .map(|session| session.id.clone())
+                .collect()
+        });
+
+        keys(cx, &own("shift-a"));
+        view.read_with(cx, |v, _| {
+            assert_eq!(v.state.sessions_ui.selected.len(), visible_ids.len());
+            assert!(visible_ids
+                .iter()
+                .all(|id| v.state.sessions_ui.selected.contains(id)));
+        });
+
+        keys(cx, &own("shift-d"));
+        view.read_with(cx, |v, _| assert!(v.state.sessions_ui.selected.is_empty()));
+    }
+
+    #[test]
     fn settings_rows_and_keyboard_focus_regions_are_reachable() {
         let (engine, _dir) = testutil::engine(&[]);
         let mut cx = TestAppContext::single();
