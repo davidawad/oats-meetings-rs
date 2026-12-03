@@ -1,4 +1,13 @@
-oats-meetings-rs: GPUI + Rust rewrite of openoats.
+# oats-meetings-rs
+
+A local, private meeting recorder that captures your mic and the other side of the call,
+transcribes it on your own machine (Parakeet or Whisper) and writes notes from your templates with a
+local LLM (Ollama by default; cloud backends stay off unless `network.allow` is set), in a themeable
+GPUI + Rust app (a rewrite of openoats) that `ctl` and MCP can drive end to end.
+
+![The Sessions tab in the gruvbox Omarchy theme: a day-grouped session list beside the selected standup's speakers and transcript](docs/showcase/sessions-gruvbox-omarchy.png)
+
+Every tab in dark, light and an Omarchy theme: [docs/showcase.md](docs/showcase.md).
 
 ## Install (macOS, Apple silicon)
 
