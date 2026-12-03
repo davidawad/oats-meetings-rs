@@ -379,24 +379,57 @@ fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
 /// The standup's transcript in the showcase: who speaks and what they say (dot-4uzgol.161).
 const STANDUP: &[(&str, &str)] = &[
     ("you", "Morning, everyone. Let's start with the release."),
-    ("remote_1", "The release branch is cut and the build is green on all three platforms."),
-    ("remote_2", "I'm still chasing one flaky test in the export path. I should have it fixed by noon."),
+    (
+        "remote_1",
+        "The release branch is cut and the build is green on all three platforms.",
+    ),
+    (
+        "remote_2",
+        "I'm still chasing one flaky test in the export path. I should have it fixed by noon.",
+    ),
     ("you", "Good. Anything blocking the changelog?"),
-    ("remote_1", "Only the screenshots. I'll render them from the fixtures this afternoon."),
-    ("remote_2", "Then I'll take the release notes once the flaky test is in."),
-    ("you", "Great. Let's ship on Thursday if nothing else comes up."),
+    (
+        "remote_1",
+        "Only the screenshots. I'll render them from the fixtures this afternoon.",
+    ),
+    (
+        "remote_2",
+        "Then I'll take the release notes once the flaky test is in.",
+    ),
+    (
+        "you",
+        "Great. Let's ship on Thursday if nothing else comes up.",
+    ),
     ("remote_1", "Sounds good."),
 ];
 
 /// The live recording's lines in the showcase.
 const LIVE: &[(&str, &str)] = &[
-    ("you", "Thanks for joining. Can everyone see the roadmap doc?"),
+    (
+        "you",
+        "Thanks for joining. Can everyone see the roadmap doc?",
+    ),
     ("remote_1", "Yes, I've got it open on the second page."),
-    ("you", "Let's start with the onboarding flow, since that's what customers ask about most."),
-    ("remote_1", "We tried three layouts last week. The checklist version tested best by far."),
-    ("remote_2", "The checklist also cut first-day support tickets almost in half."),
-    ("you", "Then let's commit to it for the next release and write up the open questions."),
-    ("remote_2", "I can draft that today and share it before Friday."),
+    (
+        "you",
+        "Let's start with the onboarding flow, since that's what customers ask about most.",
+    ),
+    (
+        "remote_1",
+        "We tried three layouts last week. The checklist version tested best by far.",
+    ),
+    (
+        "remote_2",
+        "The checklist also cut first-day support tickets almost in half.",
+    ),
+    (
+        "you",
+        "Then let's commit to it for the next release and write up the open questions.",
+    ),
+    (
+        "remote_2",
+        "I can draft that today and share it before Friday.",
+    ),
 ];
 
 /// The standup's saved notes in the showcase.
@@ -469,10 +502,38 @@ fn team_ics(now: DateTime<Utc>) -> String {
             "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR\r\n",
             "Weekly product standup",
         ),
-        event("design", 2, "1400", "1500", "RRULE:FREQ=WEEKLY\r\n", "Design review"),
-        event("one-on-one", 3, "1100", "1130", "RRULE:FREQ=WEEKLY\r\n", "1:1 with Sam"),
-        event("retro", 4, "1600", "1645", "RRULE:FREQ=WEEKLY;INTERVAL=2\r\n", "Sprint retro"),
-        event("onboarding", 1, "1300", "1345", "", "Customer onboarding call"),
+        event(
+            "design",
+            2,
+            "1400",
+            "1500",
+            "RRULE:FREQ=WEEKLY\r\n",
+            "Design review",
+        ),
+        event(
+            "one-on-one",
+            3,
+            "1100",
+            "1130",
+            "RRULE:FREQ=WEEKLY\r\n",
+            "1:1 with Sam",
+        ),
+        event(
+            "retro",
+            4,
+            "1600",
+            "1645",
+            "RRULE:FREQ=WEEKLY;INTERVAL=2\r\n",
+            "Sprint retro",
+        ),
+        event(
+            "onboarding",
+            1,
+            "1300",
+            "1345",
+            "",
+            "Customer onboarding call",
+        ),
         event("roadmap", 3, "1500", "1600", "", "Roadmap planning"),
     ];
     format!(
@@ -486,8 +547,11 @@ fn team_ics(now: DateTime<Utc>) -> String {
 fn seed_showcase(engine: &Engine, dir: &Path, now: DateTime<Utc>) {
     seed_fixtures(dir, now);
     let standup = dir.join("sessions/session_standup");
-    std::fs::write(standup.join("transcript.final.jsonl"), transcript_jsonl(STANDUP))
-        .expect("standup transcript");
+    std::fs::write(
+        standup.join("transcript.final.jsonl"),
+        transcript_jsonl(STANDUP),
+    )
+    .expect("standup transcript");
     std::fs::write(standup.join("notes.md"), NOTES).expect("standup notes");
     let meta_path = standup.join("session.json");
     let mut meta: Value =
