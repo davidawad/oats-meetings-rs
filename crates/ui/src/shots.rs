@@ -14,12 +14,13 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use chrono::{DateTime, Duration as Span, Utc};
-use gpui::{point, px, size, AppContext, HeadlessAppContext};
+use chrono::{DateTime, Duration as Span, SubsecRound as _, Utc};
+use gpui::{point, px, size, AppContext, HeadlessAppContext, WindowHandle};
+use oats_core::control::engine::Engine;
 use serde_json::{json, Value};
 
 use crate::model;
-use crate::state::Tab;
+use crate::state::{Rec, Tab};
 use crate::testutil;
 use crate::view::MainWindow;
 
@@ -221,10 +222,12 @@ fn render_sessions(out: &Path) {
     }
 }
 
-fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
+/// The themes every render is drawn in: the built-in dark and light, and the gruvbox Omarchy
+/// fixture under the omarchy style preset. Each is its user-config keys.
+fn themes() -> [(&'static str, Vec<(&'static str, Value)>); 3] {
     let gruvbox = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../core/tests/fixtures/omarchy/gruvbox/colors.toml");
-    let themes: [(&str, Vec<(&str, Value)>); 3] = [
+    [
         ("dark", vec![("ui.theme", json!("dark"))]),
         ("light", vec![("ui.theme", json!("light"))]),
         (
@@ -235,18 +238,41 @@ fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
                 ("ui.style.preset", json!("omarchy")),
             ],
         ),
-    ];
+    ]
+}
+
+/// A headless app with the real text system, the bundled assets and the app's fonts.
+fn headless() -> HeadlessAppContext {
+    let platform = gpui_platform::current_platform(true);
+    let mut cx = HeadlessAppContext::with_platform(
+        platform.text_system(),
+        Arc::new(crate::kit::Assets),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.update(|cx| crate::theme::load_fonts(cx));
+    cx
+}
+
+/// Draw `window` and save it as `out/file`.
+fn shoot(cx: &mut HeadlessAppContext, window: WindowHandle<MainWindow>, out: &Path, file: &str) {
+    // Twice: the second frame lays out with the scroll bounds the first one recorded.
+    for _ in 0..2 {
+        cx.update_window(window.into(), |_, window, _| window.refresh())
+            .expect("refresh");
+        cx.run_until_parked();
+    }
+    let image = cx.capture_screenshot(window.into()).expect("screenshot");
+    let path = out.join(file);
+    image.save(&path).expect("save png");
+    println!("rendered {}", path.display());
+}
+
+fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
     std::fs::create_dir_all(out).expect("render dir");
-    for (name, keys) in themes {
+    for (name, keys) in themes() {
         let (engine, dir) = testutil::engine(&keys);
         seed_fixtures(dir.path(), Utc::now());
-        let platform = gpui_platform::current_platform(true);
-        let mut cx = HeadlessAppContext::with_platform(
-            platform.text_system(),
-            Arc::new(crate::kit::Assets),
-            gpui_platform::current_headless_renderer,
-        );
-        cx.update(|cx| crate::theme::load_fonts(cx));
+        let mut cx = headless();
         let window = cx
             .open_window(size(px(width), px(height)), |_, cx| {
                 cx.new(|_| {
@@ -258,18 +284,7 @@ fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
             })
             .expect("open window");
         cx.run_until_parked();
-        let shoot = |cx: &mut HeadlessAppContext, file: String| {
-            // Twice: the second frame lays out with the scroll bounds the first one recorded.
-            for _ in 0..2 {
-                cx.update_window(window.into(), |_, window, _| window.refresh())
-                    .expect("refresh");
-                cx.run_until_parked();
-            }
-            let image = cx.capture_screenshot(window.into()).expect("screenshot");
-            let path = out.join(file);
-            image.save(&path).expect("save png");
-            println!("rendered {}", path.display());
-        };
+        let shoot = |cx: &mut HeadlessAppContext, file: String| shoot(cx, window, out, &file);
         shoot(&mut cx, format!("sessions-{name}{suffix}.png"));
         if !suffix.is_empty() {
             continue;
@@ -359,6 +374,293 @@ fn render_sessions_at(out: &Path, suffix: &str, width: f32, height: f32) {
             shoot(&mut cx, format!("sessions-{name}-scrolled.png"));
         }
     }
+}
+
+/// The standup's transcript in the showcase: who speaks and what they say (dot-4uzgol.161).
+const STANDUP: &[(&str, &str)] = &[
+    ("you", "Morning, everyone. Let's start with the release."),
+    ("remote_1", "The release branch is cut and the build is green on all three platforms."),
+    ("remote_2", "I'm still chasing one flaky test in the export path. I should have it fixed by noon."),
+    ("you", "Good. Anything blocking the changelog?"),
+    ("remote_1", "Only the screenshots. I'll render them from the fixtures this afternoon."),
+    ("remote_2", "Then I'll take the release notes once the flaky test is in."),
+    ("you", "Great. Let's ship on Thursday if nothing else comes up."),
+    ("remote_1", "Sounds good."),
+];
+
+/// The live recording's lines in the showcase.
+const LIVE: &[(&str, &str)] = &[
+    ("you", "Thanks for joining. Can everyone see the roadmap doc?"),
+    ("remote_1", "Yes, I've got it open on the second page."),
+    ("you", "Let's start with the onboarding flow, since that's what customers ask about most."),
+    ("remote_1", "We tried three layouts last week. The checklist version tested best by far."),
+    ("remote_2", "The checklist also cut first-day support tickets almost in half."),
+    ("you", "Then let's commit to it for the next release and write up the open questions."),
+    ("remote_2", "I can draft that today and share it before Friday."),
+];
+
+/// The standup's saved notes in the showcase.
+const NOTES: &str = "## Summary\n\
+The release branch is cut and green on every platform. One flaky export test remains; the \
+release is planned for Thursday.\n\n\
+## Decisions\n\
+- Ship on Thursday unless a new blocker appears.\n\
+- Render the release screenshots from the sample fixtures.\n\n\
+## Action items\n\
+- Priya: fix the flaky export test by noon.\n\
+- Dana: render the screenshots this afternoon.\n\
+- Priya: write the release notes once the fix is in.\n";
+
+/// The note templates in the showcase: `(file, name, system prompt)`.
+const TEMPLATES: &[(&str, &str, &str)] = &[
+    (
+        "standup",
+        "Standup",
+        "Summarise the standup.\n\n## Summary\n## Decisions\n## Action items\n",
+    ),
+    (
+        "one-on-one",
+        "1:1",
+        "Summarise the one-on-one.\n\n## Topics\n## Feedback\n## Follow-ups\n",
+    ),
+    (
+        "design-review",
+        "Design review",
+        "Summarise the design review.\n\n## Proposal\n## Concerns\n## Decisions\n## Next steps\n",
+    ),
+    (
+        "interview",
+        "Interview",
+        "Summarise the interview.\n\n## Background\n## Strengths\n## Concerns\n## Recommendation\n",
+    ),
+];
+
+fn transcript_jsonl(lines: &[(&str, &str)]) -> String {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, (speaker, text))| {
+            format!(
+                "{}\n",
+                json!({"speaker": speaker, "text": text, "start": i as f64 * 9.0})
+            )
+        })
+        .collect()
+}
+
+/// A team calendar with this week's recurring meetings, as ICS, its weeks counted from `now`.
+fn team_ics(now: DateTime<Utc>) -> String {
+    use chrono::Datelike;
+    let monday = now.date_naive() - Span::days(i64::from(now.weekday().num_days_from_monday()));
+    let event = |uid: &str, day: i64, start: &str, end: &str, rule: &str, summary: &str| {
+        let date = (monday + Span::days(day)).format("%Y%m%d");
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}@example.com\r\nDTSTAMP:{date}T000000Z\r\n\
+             DTSTART:{date}T{start}00Z\r\nDTEND:{date}T{end}00Z\r\n{rule}SUMMARY:{summary}\r\n\
+             END:VEVENT\r\n"
+        )
+    };
+    let events = [
+        event(
+            "standup",
+            0,
+            "0930",
+            "0945",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR\r\n",
+            "Weekly product standup",
+        ),
+        event("design", 2, "1400", "1500", "RRULE:FREQ=WEEKLY\r\n", "Design review"),
+        event("one-on-one", 3, "1100", "1130", "RRULE:FREQ=WEEKLY\r\n", "1:1 with Sam"),
+        event("retro", 4, "1600", "1645", "RRULE:FREQ=WEEKLY;INTERVAL=2\r\n", "Sprint retro"),
+        event("onboarding", 1, "1300", "1345", "", "Customer onboarding call"),
+        event("roadmap", 3, "1500", "1600", "", "Roadmap planning"),
+    ];
+    format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//oats//showcase//EN\r\n{}END:VCALENDAR\r\n",
+        events.concat()
+    )
+}
+
+/// The showcase's sample data over `seed_fixtures`: a longer standup transcript with saved notes,
+/// four note templates and a subscribed team calendar (a local ICS file).
+fn seed_showcase(engine: &Engine, dir: &Path, now: DateTime<Utc>) {
+    seed_fixtures(dir, now);
+    let standup = dir.join("sessions/session_standup");
+    std::fs::write(standup.join("transcript.final.jsonl"), transcript_jsonl(STANDUP))
+        .expect("standup transcript");
+    std::fs::write(standup.join("notes.md"), NOTES).expect("standup notes");
+    let meta_path = standup.join("session.json");
+    let mut meta: Value =
+        serde_json::from_str(&std::fs::read_to_string(&meta_path).expect("session.json"))
+            .expect("session.json parses");
+    meta["utteranceCount"] = json!(STANDUP.len());
+    meta["hasNotes"] = json!(true);
+    meta["x_oats"]["notesTemplate"] = json!("Standup");
+    meta["x_oats"]["notesBackend"] = json!("ollama");
+    meta["x_oats"]["notesModel"] = json!("llama3.2");
+    std::fs::write(&meta_path, meta.to_string()).expect("session.json");
+    let templates = dir.join("templates");
+    std::fs::create_dir_all(&templates).expect("templates dir");
+    for (file, name, prompt) in TEMPLATES {
+        let text = toml::to_string(&json!({
+            "schema_version": 1, "name": name, "system_prompt": prompt,
+        }))
+        .expect("template toml");
+        std::fs::write(templates.join(format!("{file}.toml")), text).expect("template");
+    }
+    let ics = dir.join("team.ics");
+    std::fs::write(&ics, team_ics(now)).expect("team.ics");
+    model::dispatch(
+        engine,
+        "ics-add",
+        json!({"name": "Team", "url": format!("file://{}", ics.display())}),
+    )
+    .expect("add the team calendar");
+    model::dispatch(engine, "ics-refresh", json!({})).expect("read the team calendar");
+}
+
+/// Every shot in the showcase (`docs/showcase.md`), by the name it is saved under: each is
+/// `<shot>-<theme>.png`.
+pub(crate) const SHOWCASE: &[&str] = &[
+    "live-idle",
+    "live-recording",
+    "sessions",
+    "notes",
+    "templates",
+    "calendar",
+    "models",
+    "settings",
+    "settings-icon",
+];
+
+/// Put the window into `shot`'s state.
+fn stage(w: &mut MainWindow, shot: &str, cx: &mut gpui::Context<MainWindow>) {
+    w.state.cancel_edit();
+    w.state.settings_ui.query.clear();
+    let tab = match shot {
+        "live-idle" | "live-recording" => Tab::Live,
+        "sessions" => Tab::Sessions,
+        "notes" => Tab::Notes,
+        "templates" => Tab::Templates,
+        "calendar" => Tab::Calendar,
+        "models" => Tab::Models,
+        "settings" | "settings-icon" => Tab::Settings,
+        other => panic!("no showcase shot {other}"),
+    };
+    w.state.tab = tab;
+    // The sample config has no speech model downloaded: its banner would cover every tab.
+    w.state.stt_problem = None;
+    // The fake backend has listed its devices by now: the status line names them.
+    let engine = Arc::clone(&w.engine);
+    w.state.sync_devices(&engine);
+    if shot == "templates" {
+        let t = cx.default_global::<crate::views::templates::Templates>();
+        t.load(w);
+        t.select(w, "Standup");
+    }
+    if shot == "live-recording" {
+        let session = "session_live_demo".to_string();
+        w.state.live = LIVE
+            .iter()
+            .enumerate()
+            .map(|(i, (speaker, text))| crate::state::Line {
+                speaker: speaker.to_string(),
+                text: text.to_string(),
+                start: Some(i as f64 * 9.0),
+            })
+            .collect();
+        w.state.live_names = json!({"remote_1": "Dana", "remote_2": "Priya"})
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        w.state.live_session = Some(session.clone());
+        w.state.rec = Rec::Recording {
+            session,
+            base_ms: 12 * 60_000 + 34_000,
+            resumed: std::time::Instant::now(),
+        };
+        w.levels = (0.45, 0.6);
+        w.meter_source = "recording";
+        w.show_meters(cx);
+    } else {
+        w.state.live.clear();
+        w.state.live_session = None;
+        w.state.rec = Rec::Idle;
+        w.levels = (0., 0.);
+        w.meter_source = "none";
+        w.show_meters(cx);
+    }
+    if shot == "settings-icon" {
+        // The search leaves the icon rows and the Appearance section's icon preview under them.
+        w.state.settings_ui.query = "icon".into();
+        w.settings_scroll.set_offset(point(px(0.), px(-320.)));
+    } else {
+        w.settings_scroll.set_offset(point(px(0.), px(0.)));
+    }
+    cx.notify();
+}
+
+/// Render every `SHOWCASE` shot (or those `only` names) in each theme to `<out>/<shot>-<theme>.png`.
+fn render_showcase(out: &Path, only: &[String]) {
+    std::fs::create_dir_all(out).expect("render dir");
+    for (name, mut keys) in themes() {
+        keys.push(("notes.default_template", json!("Standup")));
+        let wanted: Vec<&str> = SHOWCASE
+            .iter()
+            .copied()
+            .filter(|shot| {
+                only.is_empty()
+                    || only
+                        .iter()
+                        .any(|o| o == shot || *o == format!("{shot}-{name}"))
+            })
+            .collect();
+        if wanted.is_empty() {
+            continue;
+        }
+        let (engine, dir) = testutil::engine(&keys);
+        // Whole seconds: the session detail shows the start time as stored.
+        let now = Utc::now().trunc_subsecs(0);
+        seed_showcase(&engine, dir.path(), now);
+        let mut cx = headless();
+        let window = cx
+            .open_window(size(px(1100.), px(720.)), |_, cx| {
+                cx.new(|_| {
+                    let mut w = MainWindow::new(Arc::clone(&engine));
+                    w.state.select(&engine, "session_standup");
+                    w
+                })
+            })
+            .expect("open window");
+        cx.run_until_parked();
+        for shot in wanted {
+            cx.update(|cx| {
+                window
+                    .update(cx, |w, _, cx| stage(w, shot, cx))
+                    .expect("stage the shot")
+            });
+            cx.run_until_parked();
+            shoot(&mut cx, window, out, &format!("{shot}-{name}.png"));
+        }
+    }
+}
+
+/// The showcase corpus: `docs/showcase/make-screenshots.sh` sets `OATS_SHOWCASE_DIR` (and
+/// optionally `OATS_SHOWCASE_ONLY`, comma-separated shot names, with or without the theme).
+#[test]
+fn showcase_renders_every_tab_to_png() {
+    let Some(out) = std::env::var_os("OATS_SHOWCASE_DIR") else {
+        eprintln!("skipped: set OATS_SHOWCASE_DIR (needs a Vulkan driver)");
+        return;
+    };
+    let only: Vec<String> = std::env::var("OATS_SHOWCASE_ONLY")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    render_showcase(Path::new(&out), &only);
 }
 
 #[test]
