@@ -9,15 +9,27 @@ GPUI + Rust app (a rewrite of openoats) that `ctl` and MCP can drive end to end.
 
 Every tab in dark, light and an Omarchy theme: [docs/showcase.md](docs/showcase.md).
 
-## Install (macOS, Apple silicon)
+## Install
+
+macOS (Apple silicon or Intel), Homebrew:
 
 ```sh
 brew install --cask davidawad/tap/oats-meetings
 ```
 
 The cask installs `Oats Meetings.app` and links its CLI as `oats`. The app is ad-hoc signed, not
-notarized, so the cask clears the quarantine flag after install. Releases:
-https://github.com/davidawad/oats-meetings-rs/releases
+notarized, so the cask clears the quarantine flag after install.
+
+Other platforms, from the [latest release](https://github.com/davidawad/oats-meetings-rs/releases/latest)
+(each file has a `.sha256` beside it):
+
+| Platform | File |
+| --- | --- |
+| macOS Apple silicon / Intel (no Homebrew) | `Oats-Meetings-<version>-arm64.zip` / `Oats-Meetings-<version>-x86_64.zip` |
+| Linux x86_64 (Debian, Ubuntu) | `oats-meetings-rs_<version>_amd64.deb` |
+| Linux x86_64 (any distro) | `oats-meetings-rs-<version>-x86_64.AppImage` |
+| Linux aarch64 | `oats-meetings-rs-<version>-linux-aarch64.tar.gz` (run `./install.sh`) |
+| Windows x64 (10 1703 or later) | `oats-meetings-rs-<version>-x64.msi` |
 
 Licensed GPL-3.0-or-later (see `LICENSE`). No cargo on carbon: build in pods.
 CI: none hosted. Pods are the CI: `bin/pod-run <repo> <ref> bash ci/linux-nix.sh` (add `env CROSS_TARGET=x86_64-pc-windows-msvc` for the Windows check).
